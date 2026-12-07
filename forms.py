@@ -1,8 +1,9 @@
 from datetime import date
 from flask_wtf import FlaskForm
-from wtforms import (StringField, PasswordField, SelectField, FloatField,
+from flask_wtf.file import FileField, FileAllowed
+from wtforms import (StringField, PasswordField, SelectField, FloatField, URLField,
                      DateField, BooleanField, TextAreaField, SubmitField)
-from wtforms.validators import DataRequired, Optional, NumberRange, Length
+from wtforms.validators import DataRequired, Optional, NumberRange, Length, URL
 
 from models import (CATEGORIES, TRANSACTION_TYPES, UNITS,
                     CONDITION_STATUSES, LOCATIONS)
@@ -24,6 +25,9 @@ class ItemForm(FlaskForm):
     area_id = SelectField("Area", coerce=int, validators=[Optional()])
     manufacturer = StringField("Manufacturer / Supplier",
                                validators=[Optional(), Length(max=120)])
+    sds_url = URLField("SDS document URL", validators=[Optional(), URL(), Length(max=500)])
+    sds_file = FileField("Upload SDS PDF", validators=[Optional(), FileAllowed(["pdf"], "Upload a PDF file.")])
+    sds_revision_date = DateField("SDS revision date", validators=[Optional()])
     lot_serial = StringField("Lot / Serial", validators=[Optional(), Length(max=120)])
     opening_qty = FloatField("Opening Qty", default=0.0)
     current_qty = FloatField("Current Qty", validators=[Optional(), NumberRange(min=0)])

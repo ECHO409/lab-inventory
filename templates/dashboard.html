@@ -35,12 +35,21 @@
 </div>
 
 <!-- KPIs row 2 -->
-<div class="kpi-grid kpi-grid-single">
+<div class="kpi-grid">
     <div class="kpi">
         <div class="kpi-label">Items OK</div>
         <div class="kpi-value">{{ ok }}</div>
     </div>
+    <a href="{{ url_for('service_schedule', status='due_soon') }}" class="kpi" style="display:block;color:inherit;text-decoration:none;">
+        <div class="kpi-label">Equipment Service Due (Next 30 Days)</div>
+        <div class="kpi-value warn">{{ service_due_30 }}</div>
+    </a>
+    <a href="{{ url_for('service_schedule', status='overdue') }}" class="kpi" style="display:block;color:inherit;text-decoration:none;">
+        <div class="kpi-label">Equipment Service Overdue</div>
+        <div class="kpi-value danger">{{ service_overdue }}</div>
+    </a>
 </div>
+<p class="page-sub"><a href="{{ url_for('service_schedule') }}">View full equipment service schedule →</a></p>
 
 <!-- Sections -->
 <h2 class="section-title">Sections</h2>

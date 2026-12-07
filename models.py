@@ -4,11 +4,28 @@ from flask_sqlalchemy import SQLAlchemy
 from flask_login import UserMixin
 from argon2 import PasswordHasher
 from argon2.exceptions import VerifyMismatchError, InvalidHashError
-from sqlalchemy import case, func, select
+from sqlalchemy import case, func, select, LargeBinary
 from sqlalchemy.ext.hybrid import hybrid_property
 
 db = SQLAlchemy()
 ph = PasswordHasher()
+
+
+class Lab(db.Model):
+    __tablename__ = "labs"
+
+    id = db.Column(db.Integer, primary_key=True)
+    code = db.Column(db.String(30), unique=True, nullable=False, index=True)
+    name = db.Column(db.String(120), unique=True, nullable=False)
+    is_active = db.Column(db.Boolean, default=True, nullable=False)
+    sort_order = db.Column(db.Integer, default=0)
+    created_at = db.Column(db.DateTime, default=datetime.utcnow, nullable=False)
+
+    areas = db.relationship("Area", backref="lab", lazy="dynamic")
+    items = db.relationship("Item", backref="lab", lazy="dynamic")
+
+    def __repr__(self):
+        return f"<Lab {self.code} {self.name}>"
 
 
 class User(UserMixin, db.Model):
@@ -22,6 +39,9 @@ class User(UserMixin, db.Model):
     is_active = db.Column(db.Boolean, default=True, nullable=False)
     created_at = db.Column(db.DateTime, default=datetime.utcnow, nullable=False)
     last_login_at = db.Column(db.DateTime)
+
+    labs = db.relationship("Lab", secondary="user_lab_access",
+                           backref=db.backref("users", lazy="dynamic"), lazy="select")
 
     def set_password(self, raw):
         self.password_hash = ph.hash(raw)
@@ -41,15 +61,27 @@ class User(UserMixin, db.Model):
         return f"<User {self.username} ({self.role})>"
 
 
+user_lab_access = db.Table(
+    "user_lab_access",
+    db.Column("user_id", db.Integer, db.ForeignKey("users.id"), primary_key=True),
+    db.Column("lab_id", db.Integer, db.ForeignKey("labs.id"), primary_key=True),
+)
+
+
 class Area(db.Model):
     __tablename__ = "areas"
 
     id = db.Column(db.Integer, primary_key=True)
-    name = db.Column(db.String(80), unique=True, nullable=False)
+    lab_id = db.Column(db.Integer, db.ForeignKey("labs.id"), nullable=True, index=True)
+    name = db.Column(db.String(80), nullable=False)
     sort_order = db.Column(db.Integer, default=0)
     is_active = db.Column(db.Boolean, default=True, nullable=False)
 
     items = db.relationship("Item", backref="area", lazy="dynamic")
+
+    __table_args__ = (
+        db.UniqueConstraint("lab_id", "name", name="uq_area_lab_name"),
+    )
 
     def __repr__(self):
         return f"<Area {self.name}>"
@@ -81,12 +113,17 @@ class Item(db.Model):
     __tablename__ = "items"
 
     id = db.Column(db.Integer, primary_key=True)
-    inventory_id = db.Column(db.String(30), unique=True, nullable=False, index=True)
+    inventory_id = db.Column(db.String(30), nullable=False, index=True)
     name = db.Column(db.String(200), nullable=False, index=True)
     category = db.Column(db.String(30), nullable=False, index=True)
     area_id = db.Column(db.Integer, db.ForeignKey("areas.id"), index=True)
+    lab_id = db.Column(db.Integer, db.ForeignKey("labs.id"), index=True)
 
     manufacturer = db.Column(db.String(120))
+    sds_url = db.Column(db.String(500))
+    sds_file_name = db.Column(db.String(255))
+    sds_file_data = db.Column(LargeBinary)
+    sds_revision_date = db.Column(db.Date)
     lot_serial = db.Column(db.String(120))
     opening_qty = db.Column(db.Float, default=0.0, nullable=False)
     unit = db.Column(db.String(20), default="each", nullable=False)
@@ -105,10 +142,10 @@ class Item(db.Model):
     notes = db.Column(db.Text)
 
     is_archived = db.Column(db.Boolean, default=False, nullable=False)
-    created_at = db.Column(db.DateTime, default=datetime.utcnow, nullable=False)
-    updated_at = db.Column(db.DateTime, default=datetime.utcnow,
-                           onupdate=datetime.utcnow, nullable=False)
-    created_by_id = db.Column(db.Integer, db.ForeignKey("users.id"))
+
+    __table_args__ = (
+        db.UniqueConstraint("lab_id", "inventory_id", name="uq_item_lab_inventory_id"),
+    )
 
     transactions = db.relationship(
         "Transaction", backref="item", cascade="all, delete-orphan",

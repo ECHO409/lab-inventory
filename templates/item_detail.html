@@ -84,6 +84,21 @@
             </dl>
         </div>
 
+        {% if item.category in ['Chemical', 'Reagent'] %}
+        <div class="item-panel">
+            <h2 class="item-panel-title">Safety Data Sheet</h2>
+            {% if item.sds_file_name or item.sds_url %}
+            <p class="item-panel-help">SDS for {{ item.name }}{% if item.manufacturer %} from {{ item.manufacturer }}{% endif %}.</p>
+            <p><strong>Status:</strong> Available<br><strong>Revision date:</strong> {{ item.sds_revision_date or 'Not recorded' }}</p>
+            <a href="{{ url_for('sds_view', item_id=item.id) }}" class="btn btn-primary">View SDS</a>
+            {% else %}
+            <p class="item-panel-help"><strong>Status: Missing.</strong> No SDS document or link has been added yet.</p>
+            <p><strong>Revision date:</strong> {{ item.sds_revision_date or 'Not recorded' }}</p>
+            {% if current_user.role == 'admin' %}<a href="{{ url_for('item_edit', item_id=item.id) }}" class="btn btn-secondary">Add SDS</a>{% endif %}
+            {% endif %}
+        </div>
+        {% endif %}
+
         <!-- Quick Actions (Admin/Tech only) -->
         {% if current_user.role in ('admin', 'technician') %}
         <div class="item-quick-actions">

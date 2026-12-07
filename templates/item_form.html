@@ -19,7 +19,7 @@
     </div>
 </div>
 
-<form method="post" class="card card-pad" style="max-width:900px;">
+<form method="post" enctype="multipart/form-data" class="card card-pad" style="max-width:900px;">
     {{ form.hidden_tag() }}
 
     <h3 class="section-title">Identification</h3>
@@ -41,6 +41,26 @@
             <label>{{ form.manufacturer.label.text }}</label>
             {{ form.manufacturer() }}
         </div>
+        {% if category in ['Chemical', 'Reagent'] %}
+        <div class="field">
+            <label>{{ form.sds_url.label.text }}</label>
+            {{ form.sds_url(placeholder="https://...", type="url") }}
+            <div class="field-help">Optional fallback link to a manufacturer or supplier SDS.</div>
+            {% for error in form.sds_url.errors %}<div class="field-help">{{ error }}</div>{% endfor %}
+        </div>
+        <div class="field">
+            <label>{{ form.sds_file.label.text }}</label>
+            {{ form.sds_file(accept="application/pdf,.pdf") }}
+            <div class="field-help">PDF only, up to 10 MB. {% if item and item.sds_file_name %}Current file: {{ item.sds_file_name }}. Choose another PDF to replace it.{% else %}Upload the SDS PDF so staff can view it in the app.{% endif %}</div>
+            {% for error in form.sds_file.errors %}<div class="field-help">{{ error }}</div>{% endfor %}
+        </div>
+        <div class="field">
+            <label>{{ form.sds_revision_date.label.text }}</label>
+            {{ form.sds_revision_date() }}
+            <div class="field-help">Enter the revision or issue date printed on the SDS.</div>
+            {% for error in form.sds_revision_date.errors %}<div class="field-help">{{ error }}</div>{% endfor %}
+        </div>
+        {% endif %}
         <div class="field">
             <label>{{ form.lot_serial.label.text }}</label>
             {{ form.lot_serial() }}

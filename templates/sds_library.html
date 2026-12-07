@@ -1,0 +1,45 @@
+{% extends "base.html" %}
+{% block title %}Safety Data Sheets — Lab Inventory{% endblock %}
+{% block content %}
+<div class="page-header">
+    <div>
+        <h1 class="page-title">Safety Data Sheets</h1>
+        <div class="page-sub">Find SDS documents linked to reagents and chemicals.</div>
+    </div>
+</div>
+
+<form method="get" class="card card-pad" style="margin-bottom:16px;display:flex;gap:10px;align-items:center;flex-wrap:wrap;">
+    <input type="search" name="q" value="{{ q }}" placeholder="Search name, inventory ID, or supplier" aria-label="Search SDS records" style="flex:1;min-width:180px;">
+    <select name="status" aria-label="Filter by SDS status">
+        <option value="all" {% if status == 'all' %}selected{% endif %}>All records ({{ counts.all }})</option>
+        <option value="available" {% if status == 'available' %}selected{% endif %}>SDS available ({{ counts.available }})</option>
+        <option value="missing" {% if status == 'missing' %}selected{% endif %}>SDS missing ({{ counts.missing }})</option>
+    </select>
+    <button class="btn btn-primary" type="submit">Search</button>
+    {% if q or status != 'all' %}<a href="{{ url_for('sds_library') }}" class="btn btn-ghost">Clear</a>{% endif %}
+</form>
+
+<div class="card">
+    {% if items %}
+    <div style="overflow-x:auto;">
+        <table class="data-table">
+            <thead><tr><th>Reagent / Chemical</th><th>Inventory ID</th><th>Supplier</th><th>SDS status</th><th>Revision date</th><th>Document</th></tr></thead>
+            <tbody>
+                {% for item in items %}
+                <tr>
+                    <td><a href="{{ url_for('item_detail', item_id=item.id) }}">{{ item.name }}</a><div class="field-help">{{ item.category }}</div></td>
+                    <td>{{ item.inventory_id }}</td>
+                    <td>{{ item.manufacturer or '—' }}</td>
+                    <td>{% if item.sds_file_name or item.sds_url %}Available{% else %}Missing{% endif %}</td>
+                    <td>{{ item.sds_revision_date or '—' }}</td>
+                    <td>{% if item.sds_file_name or item.sds_url %}<a class="btn btn-secondary" href="{{ url_for('sds_view', item_id=item.id) }}">View SDS</a>{% if item.sds_file_name %}<div class="field-help">PDF: {{ item.sds_file_name }}</div>{% endif %}{% else %}<span class="muted">Not added</span>{% if current_user.role == 'admin' %} · <a href="{{ url_for('item_edit', item_id=item.id) }}">Add SDS</a>{% endif %}{% endif %}</td>
+                </tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+    {% else %}
+    <div class="card-pad"><p class="item-panel-help">No matching reagents or chemicals found.</p></div>
+    {% endif %}
+</div>
+{% endblock %}

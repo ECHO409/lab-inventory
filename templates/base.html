@@ -23,6 +23,22 @@
                 <div class="brand-text">MSU NPRDC</div>
             </div>
 
+            {% if LABS|length > 1 %}
+            <div class="lab-switcher">
+                <div class="nav-section">Active Lab</div>
+                {% for lab in LABS %}
+                <form method="post" action="{{ url_for('select_lab', lab_id=lab.id) }}">
+                    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                    <button type="submit" class="lab-switch-option {% if lab.id == CURRENT_LAB.id %}active{% endif %}">
+                        {{ lab.name }}
+                    </button>
+                </form>
+                {% endfor %}
+            </div>
+            {% else %}
+            <div class="nav-section">{{ CURRENT_LAB.name if CURRENT_LAB else 'Lab' }}</div>
+            {% endif %}
+
             <div class="nav-section">Overview</div>
             <a href="{{ url_for('index') }}" class="nav-item {% if request.endpoint == 'index' %}active{% endif %}">
                 Dashboard
@@ -36,6 +52,11 @@
             </a>
             {% endfor %}
 
+            <a href="{{ url_for('sds_library') }}"
+                class="nav-item {% if request.endpoint in ('sds_library', 'sds_view') %}active{% endif %}">
+                Safety Data Sheets
+            </a>
+
             <div class="nav-section" style="margin-top:10px;">Records</div>
             <a href="{{ url_for('archived') }}"
                 class="nav-item {% if request.endpoint == 'archived' %}active{% endif %}">
@@ -44,6 +65,10 @@
             <a href="{{ url_for('transactions') }}"
                 class="nav-item {% if request.endpoint == 'transactions' %}active{% endif %}">
                 Transactions
+            </a>
+            <a href="{{ url_for('service_schedule') }}"
+                class="nav-item {% if request.endpoint == 'service_schedule' %}active{% endif %}">
+                Service Schedule
             </a>
             {% if current_user.role == 'admin' %}
             <a href="{{ url_for('import_page') }}"
@@ -68,13 +93,8 @@
 
             <header class="topbar">
                 <!-- Mobile Hamburger Button -->
-                <button
-                    class="mobile-menu-btn"
-                    id="mobileMenuBtn"
-                    type="button"
-                    aria-label="Open navigation menu"
-                    aria-controls="sidebar"
-                    aria-expanded="false">
+                <button class="mobile-menu-btn" id="mobileMenuBtn" type="button" aria-label="Open navigation menu"
+                    aria-controls="sidebar" aria-expanded="false">
                     <span aria-hidden="true">&#9776;</span>
                 </button>
 

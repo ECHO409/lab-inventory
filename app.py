@@ -1,18 +1,20 @@
 from datetime import date, datetime, timedelta
 import json
 from decimal import Decimal
+from io import BytesIO
 from flask import (Flask, render_template, redirect, url_for, flash,
-                   request, abort, send_file)
+                   request, abort, send_file, session)
 from flask_login import LoginManager, login_required, current_user
 from flask_wtf.csrf import CSRFProtect
 from flask_limiter import Limiter
 from flask_limiter.util import get_remote_address
-from sqlalchemy.orm import selectinload
+from werkzeug.utils import secure_filename
+from sqlalchemy.orm import selectinload, defer
 from sqlalchemy.exc import SQLAlchemyError
-from sqlalchemy import case, func
+from sqlalchemy import case, func, inspect as sqlalchemy_inspect, LargeBinary
 
 from config import Config
-from models import (db, User, Item, Transaction, Area, AuditLog,
+from models import (db, User, Item, Transaction, Area, AuditLog, Lab,
                     CATEGORIES, LOCATIONS, EXPIRY_CATEGORIES)
 from forms import LoginForm, ItemForm, TransactionForm
 from auth import auth_bp, role_required
@@ -69,7 +71,25 @@ def create_app(config_overrides=None):
 
     with app.app_context():
         db.create_all()
+        # create_all does not add columns to an existing inventory database.
+        existing_columns = {column["name"] for column in sqlalchemy_inspect(db.engine).get_columns("items")}
+        existing_area_columns = {column["name"] for column in sqlalchemy_inspect(db.engine).get_columns("areas")}
+        with db.engine.begin() as connection:
+            if "lab_id" not in existing_columns:
+                connection.execute(db.text("ALTER TABLE items ADD COLUMN lab_id INTEGER"))
+            if "lab_id" not in existing_area_columns:
+                connection.execute(db.text("ALTER TABLE areas ADD COLUMN lab_id INTEGER"))
+            if "sds_url" not in existing_columns:
+                connection.execute(db.text("ALTER TABLE items ADD COLUMN sds_url VARCHAR(500)"))
+            if "sds_file_name" not in existing_columns:
+                connection.execute(db.text("ALTER TABLE items ADD COLUMN sds_file_name VARCHAR(255)"))
+            if "sds_file_data" not in existing_columns:
+                binary_type = LargeBinary().compile(dialect=db.engine.dialect)
+                connection.execute(db.text(f"ALTER TABLE items ADD COLUMN sds_file_data {binary_type}"))
+            if "sds_revision_date" not in existing_columns:
+                connection.execute(db.text("ALTER TABLE items ADD COLUMN sds_revision_date DATE"))
         bootstrap_admin(app)
+        bootstrap_labs(app)
         bootstrap_areas(app)
 
     return app
@@ -90,6 +110,33 @@ def bootstrap_admin(app):
     app.logger.info(f"Bootstrap admin '{u.username}' created.")
 
 
+def bootstrap_labs(app):
+    labs = {}
+    for code, name, sort_order in (
+        ("research", "Research Lab", 0),
+        ("diagnostic", "Diagnostic Lab", 1),
+    ):
+        lab = Lab.query.filter_by(code=code).first()
+        if lab is None:
+            lab = Lab(code=code, name=name, sort_order=sort_order, is_active=True)
+            db.session.add(lab)
+            db.session.flush()
+        labs[code] = lab
+
+    research = labs["research"]
+    Item.query.filter(Item.lab_id.is_(None)).update({Item.lab_id: research.id}, synchronize_session=False)
+    Area.query.filter(Area.lab_id.is_(None)).update({Area.lab_id: research.id}, synchronize_session=False)
+
+    admin = User.query.filter_by(role="admin").first()
+    if admin is not None:
+        for lab in labs.values():
+            if lab not in admin.labs:
+                admin.labs.append(lab)
+
+    db.session.commit()
+    app.logger.info("Labs synchronized: Research Lab and Diagnostic Lab")
+
+
 DEFAULT_AREAS = [
     "Preparation Lab",
     "Microbio 1",
@@ -101,11 +148,15 @@ DEFAULT_AREAS = [
 
 
 def bootstrap_areas(app):
-    areas_by_name = {area.name: area for area in Area.query.all()}
+    research = Lab.query.filter_by(code="research").first()
+    if research is None:
+        bootstrap_labs(app)
+        research = Lab.query.filter_by(code="research").first()
+    areas_by_name = {area.name: area for area in Area.query.filter_by(lab_id=research.id).all()}
     for i, name in enumerate(DEFAULT_AREAS):
         area = areas_by_name.get(name)
         if area is None:
-            area = Area(name=name)
+            area = Area(name=name, lab_id=research.id)
             db.session.add(area)
         area.sort_order = i
         area.is_active = True
@@ -123,11 +174,12 @@ ID_PREFIX = {
     "Chemical": "CHM",
     "Consumable": "CON",
 }
+MAX_SDS_FILE_BYTES = 10 * 1024 * 1024
 
 
-def next_inventory_id(category):
+def next_inventory_id(category, lab_id):
     prefix = ID_PREFIX.get(category, "ITM")
-    existing = Item.query.filter(Item.inventory_id.like(f"{prefix}-%")).all()
+    existing = Item.query.filter(Item.lab_id == lab_id, Item.inventory_id.like(f"{prefix}-%")).all()
     max_n = 0
     for it in existing:
         try:
@@ -140,7 +192,7 @@ def next_inventory_id(category):
 
 def item_snapshot(item):
     fields = (
-        "inventory_id", "name", "category", "area_id", "manufacturer",
+        "inventory_id", "name", "category", "area_id", "manufacturer", "sds_url", "sds_file_name", "sds_revision_date",
         "lot_serial", "opening_qty", "unit", "location", "received_date",
         "expiry_date", "min_level", "reorder_level", "critical",
         "condition_status", "service_due", "unit_value", "responsible", "notes",
@@ -149,13 +201,14 @@ def item_snapshot(item):
     return {field: getattr(item, field) for field in fields}
 
 
-def find_duplicate_item(name, category, area_id, exclude_item_id=None):
+def find_duplicate_item(name, category, area_id, lab_id, exclude_item_id=None):
     if not name or not category or not area_id:
         return None
     name = name.strip()
     if not name:
         return None
     query = Item.query.filter(
+        Item.lab_id == lab_id,
         Item.category == category,
         Item.area_id == area_id,
         Item.is_archived.is_(False),
@@ -182,6 +235,44 @@ def log_audit(action, entity_type=None, entity_id=None, before=None, after=None)
 
 def register_routes(app):
 
+    def accessible_labs():
+        if Lab.query.count() == 0:
+            bootstrap_labs(app)
+        if current_user.role == "admin":
+            return Lab.query.filter_by(is_active=True).order_by(Lab.sort_order, Lab.name).all()
+        return [lab for lab in current_user.labs if lab.is_active]
+
+    def get_current_lab():
+        labs = accessible_labs()
+        if not labs:
+            abort(403)
+        selected_id = session.get("lab_id")
+        selected = next((lab for lab in labs if lab.id == selected_id), None)
+        if selected is None:
+            selected = labs[0]
+            session["lab_id"] = selected.id
+        return selected
+
+    @app.context_processor
+    def inject_lab_context():
+        if not current_user.is_authenticated:
+            return {}
+        labs = accessible_labs()
+        if labs:
+            current_lab = get_current_lab()
+            return {"LABS": labs, "CURRENT_LAB": current_lab}
+        return {"LABS": [], "CURRENT_LAB": None}
+
+    @app.route("/lab/<int:lab_id>/select", methods=["POST"])
+    @login_required
+    def select_lab(lab_id):
+        lab = Lab.query.filter_by(id=lab_id, is_active=True).first_or_404()
+        if current_user.role != "admin" and lab not in current_user.labs:
+            abort(403)
+        session["lab_id"] = lab.id
+        flash(f"Switched to {lab.name}.", "success")
+        return redirect(request.referrer or url_for("index"))
+
     @app.route("/health")
     def health():
         try:
@@ -206,6 +297,7 @@ def register_routes(app):
     @app.route("/")
     @login_required
     def index():
+        lab = get_current_lab()
         today = date.today()
         in_90_days = today.fromordinal(today.toordinal() + 90)
         in_30_days = today.fromordinal(today.toordinal() + 30)
@@ -218,17 +310,17 @@ def register_routes(app):
             func.coalesce(func.sum(case((stock_status == "OK", 1), else_=0)), 0),
             func.coalesce(func.sum(case((Item.expiry_date < today, 1), else_=0)), 0),
             func.coalesce(func.sum(case((Item.expiry_date.between(today, in_90_days), 1), else_=0)), 0),
-            func.coalesce(func.sum(case((Item.service_due < today, 1), else_=0)), 0),
-            func.coalesce(func.sum(case((Item.service_due.between(today, in_30_days), 1), else_=0)), 0),
+            func.coalesce(func.sum(case((db.and_(Item.category == "Equipment", Item.service_due < today), 1), else_=0)), 0),
+            func.coalesce(func.sum(case((db.and_(Item.category == "Equipment", Item.service_due.between(today, in_30_days)), 1), else_=0)), 0),
             func.coalesce(func.sum(qty * func.coalesce(Item.unit_value, 0.0)), 0.0),
-        ).filter(Item.is_archived.is_(False)).one()
+        ).filter(Item.lab_id == lab.id, Item.is_archived.is_(False)).one()
         (total_lines, critical, reorder, ok, expired,
          near_expiry, service_overdue, service_due_30, total_value) = summary
         total_value = round(total_value, 2)
-        archived_count = Item.query.filter_by(is_archived=True).count()
+        archived_count = Item.query.filter_by(lab_id=lab.id, is_archived=True).count()
         cat_counts = dict(
             db.session.query(Item.category, func.count(Item.id))
-            .filter(Item.is_archived.is_(False)).group_by(Item.category).all()
+            .filter(Item.lab_id == lab.id, Item.is_archived.is_(False)).group_by(Item.category).all()
         )
         cat_counts = {category: cat_counts.get(category, 0) for category in CATEGORIES}
 
@@ -247,6 +339,43 @@ def register_routes(app):
             cat_counts=cat_counts,
             categories=CATEGORIES,
         )
+
+    @app.route("/service-schedule")
+    @login_required
+    def service_schedule():
+        today = date.today()
+        in_30_days = today + timedelta(days=30)
+        status = request.args.get("status", "all")
+        if status not in {"all", "overdue", "due_soon", "upcoming"}:
+            status = "all"
+        query = Item.query.filter(
+            Item.category == "Equipment",
+            Item.is_archived.is_(False),
+            Item.service_due.is_not(None),
+        )
+        if status == "overdue":
+            query = query.filter(Item.service_due < today)
+        elif status == "due_soon":
+            query = query.filter(Item.service_due >= today, Item.service_due <= in_30_days)
+        elif status == "upcoming":
+            query = query.filter(Item.service_due > in_30_days)
+
+        page_obj = query.order_by(Item.service_due, Item.name).paginate(
+            page=max(request.args.get("page", 1, type=int), 1),
+            per_page=50,
+            error_out=False,
+        )
+        counts_query = Item.query.filter(
+            Item.category == "Equipment", Item.is_archived.is_(False), Item.service_due.is_not(None)
+        )
+        counts = {
+            "all": counts_query.count(),
+            "overdue": counts_query.filter(Item.service_due < today).count(),
+            "due_soon": counts_query.filter(Item.service_due >= today, Item.service_due <= in_30_days).count(),
+            "upcoming": counts_query.filter(Item.service_due > in_30_days).count(),
+        }
+        return render_template("service_schedule.html", page_obj=page_obj,
+                               status=status, counts=counts, today=today)
 
     # ----- Section -----------------------------------------------------------
     @app.route("/section/<category>")
@@ -343,34 +472,89 @@ def register_routes(app):
             areas=areas,
         )
 
+    @app.route("/sds")
+    @login_required
+    def sds_library():
+        q = request.args.get("q", "").strip()
+        status = request.args.get("status", "all")
+        if status not in {"all", "available", "missing"}:
+            status = "all"
+        query = (Item.query.options(defer(Item.sds_file_data))
+                 .filter(Item.category.in_(EXPIRY_CATEGORIES), Item.is_archived.is_(False)))
+        has_sds = db.or_(Item.sds_file_name.is_not(None), Item.sds_url.is_not(None))
+        if status == "available":
+            query = query.filter(has_sds)
+        elif status == "missing":
+            query = query.filter(~has_sds)
+        if q:
+            like = f"%{q}%"
+            query = query.filter(db.or_(Item.name.ilike(like), Item.inventory_id.ilike(like), Item.manufacturer.ilike(like)))
+        items = query.order_by(Item.name).all()
+        counts = {
+            "all": Item.query.filter(Item.category.in_(EXPIRY_CATEGORIES), Item.is_archived.is_(False)).count(),
+            "available": Item.query.filter(Item.category.in_(EXPIRY_CATEGORIES), Item.is_archived.is_(False), has_sds).count(),
+            "missing": Item.query.filter(Item.category.in_(EXPIRY_CATEGORIES), Item.is_archived.is_(False), ~has_sds).count(),
+        }
+        return render_template("sds_library.html", items=items, q=q, status=status, counts=counts)
+
+    @app.route("/sds/<int:item_id>")
+    @login_required
+    def sds_view(item_id):
+        item = Item.query.filter(Item.id == item_id, Item.category.in_(EXPIRY_CATEGORIES)).first_or_404()
+        return render_template("sds_view.html", item=item)
+
+    @app.route("/sds/<int:item_id>/document")
+    @login_required
+    def sds_document(item_id):
+        item = Item.query.filter(Item.id == item_id, Item.category.in_(EXPIRY_CATEGORIES)).first_or_404()
+        if not item.sds_file_data:
+            abort(404)
+        return send_file(BytesIO(item.sds_file_data), mimetype="application/pdf",
+                         as_attachment=False, download_name=item.sds_file_name or "safety-data-sheet.pdf")
+
     # ----- Add Item ----------------------------------------------------------
     @app.route("/item/new/<category>", methods=["GET", "POST"])
     @role_required("admin")
     def item_new(category):
+        lab = get_current_lab()
         if category not in CATEGORIES:
             abort(404)
 
         form = ItemForm()
         form.category.data = category
         form.area_id.choices = [(0, "—")] + [
-            (a.id, a.name) for a in Area.query.filter_by(is_active=True)
+            (a.id, a.name) for a in Area.query.filter_by(lab_id=lab.id, is_active=True)
             .order_by(Area.sort_order).all()
         ]
 
         if form.validate_on_submit():
             area_id = form.area_id.data or None
-            duplicate = find_duplicate_item(form.name.data, category, area_id)
+            duplicate = find_duplicate_item(form.name.data, category, area_id, lab.id)
             if duplicate:
                 flash(f"{duplicate.name} already exists in this area and was not recorded again.", "warning")
                 return redirect(url_for("item_detail", item_id=duplicate.id))
 
             item = Item()
+            item.lab_id = lab.id
             item.category = category
             item.inventory_id = (form.inventory_id.data or "").strip() \
-                                or next_inventory_id(category)
+                                or next_inventory_id(category, get_current_lab().id)
             item.name = form.name.data.strip()
             item.area_id = area_id
             item.manufacturer = form.manufacturer.data
+            item.sds_url = form.sds_url.data or None
+            item.sds_revision_date = form.sds_revision_date.data
+            uploaded_sds = form.sds_file.data
+            if uploaded_sds:
+                pdf_data = uploaded_sds.read()
+                if not pdf_data.startswith(b"%PDF-"):
+                    form.sds_file.errors.append("The uploaded file is not a valid PDF document.")
+                    return render_template("item_form.html", form=form, category=category, item=None)
+                if len(pdf_data) > MAX_SDS_FILE_BYTES:
+                    form.sds_file.errors.append("SDS PDFs must be 10 MB or smaller.")
+                    return render_template("item_form.html", form=form, category=category, item=None)
+                item.sds_file_name = (secure_filename(uploaded_sds.filename) or "safety-data-sheet.pdf")[:255]
+                item.sds_file_data = pdf_data
             item.lot_serial = form.lot_serial.data
             item.opening_qty = form.opening_qty.data or 0.0
             item.unit = form.unit.data
@@ -437,11 +621,25 @@ def register_routes(app):
             item.name = form.name.data.strip()
             item.area_id = form.area_id.data or None
             item.manufacturer = form.manufacturer.data
+            item.sds_url = form.sds_url.data or None
+            item.sds_revision_date = form.sds_revision_date.data
+            uploaded_sds = form.sds_file.data
+            if uploaded_sds:
+                pdf_data = uploaded_sds.read()
+                if not pdf_data.startswith(b"%PDF-"):
+                    form.sds_file.errors.append("The uploaded file is not a valid PDF document.")
+                    return render_template("item_form.html", form=form, category=item.category, item=item)
+                if len(pdf_data) > MAX_SDS_FILE_BYTES:
+                    form.sds_file.errors.append("SDS PDFs must be 10 MB or smaller.")
+                    return render_template("item_form.html", form=form, category=item.category, item=item)
+                item.sds_file_name = (secure_filename(uploaded_sds.filename) or "safety-data-sheet.pdf")[:255]
+                item.sds_file_data = pdf_data
             item.lot_serial = form.lot_serial.data
             item.unit = form.unit.data
             item.location = form.location.data
             item.received_date = form.received_date.data
-            item.expiry_date = form.expiry_date.data if item.category in EXPIRY_CATEGORIES else None
+            if item.category in EXPIRY_CATEGORIES:
+                item.expiry_date = form.expiry_date.data
             item.min_level = form.min_level.data or 0.0
             item.reorder_level = form.reorder_level.data or 0.0
             item.critical = bool(form.critical.data)

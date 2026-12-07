@@ -1,0 +1,53 @@
+{% extends "base.html" %}
+{% block title %}Service Schedule — Lab Inventory{% endblock %}
+{% block breadcrumb %}
+<span class="sep">/</span><span>Service Schedule</span>
+{% endblock %}
+{% block content %}
+<div class="page-header">
+    <div>
+        <h1 class="page-title">Equipment Service Schedule</h1>
+        <div class="page-sub">Track service due dates for equipment and machines.</div>
+    </div>
+</div>
+
+<div class="tabs">
+    {% for key, label in [('all', 'All Scheduled'), ('overdue', 'Overdue'), ('due_soon', 'Due Within 30 Days'), ('upcoming', 'Upcoming')] %}
+    <a class="tab {% if status == key %}active{% endif %}" href="{{ url_for('service_schedule', status=key) }}">
+        {{ label }}<span class="count">{{ counts[key] }}</span>
+    </a>
+    {% endfor %}
+</div>
+
+<div class="table-wrap">
+    {% if page_obj.items %}
+    <table class="data">
+        <thead><tr><th>ID</th><th>Equipment</th><th>Area</th><th>Location</th><th>Service Due</th><th>Status</th><th>Days</th></tr></thead>
+        <tbody>
+            {% for item in page_obj.items %}
+            {% set days = (item.service_due - today).days %}
+            <tr>
+                <td class="mono">{{ item.inventory_id }}</td>
+                <td><a class="link" href="{{ url_for('item_detail', item_id=item.id) }}">{{ item.name }}</a></td>
+                <td>{{ item.area.name if item.area else '—' }}</td>
+                <td>{{ item.location or '—' }}</td>
+                <td>{{ item.service_due }}</td>
+                <td><span class="pill {% if days < 0 %}pill-crit{% elif days <= 30 %}pill-reorder{% else %}pill-ok{% endif %}">{{ item.service_status }}</span></td>
+                <td>{% if days < 0 %}{{ -days }} overdue{% elif days == 0 %}Due today{% else %}{{ days }}{% endif %}</td>
+            </tr>
+            {% endfor %}
+        </tbody>
+    </table>
+    {% else %}
+    <div class="empty">No equipment service dates match this view. Add a service due date from an equipment item’s edit page.</div>
+    {% endif %}
+</div>
+
+{% if page_obj.pages > 1 %}
+<div style="display:flex;align-items:center;justify-content:space-between;padding:16px 4px;">
+    {% if page_obj.has_prev %}<a class="btn btn-secondary" href="{{ url_for('service_schedule', status=status, page=page_obj.prev_num) }}">Previous</a>{% else %}<span></span>{% endif %}
+    <span class="text-sm">Page {{ page_obj.page }} of {{ page_obj.pages }} · {{ page_obj.total }} items</span>
+    {% if page_obj.has_next %}<a class="btn btn-secondary" href="{{ url_for('service_schedule', status=status, page=page_obj.next_num) }}">Next</a>{% else %}<span></span>{% endif %}
+</div>
+{% endif %}
+{% endblock %}

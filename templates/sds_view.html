@@ -1,0 +1,26 @@
+{% extends "base.html" %}
+{% block title %}SDS — {{ item.name }}{% endblock %}
+{% block content %}
+<div class="page-header">
+    <div>
+        <a href="{{ url_for('sds_library') }}" class="item-back-link">&larr; Safety Data Sheets</a>
+        <h1 class="page-title">{{ item.name }}</h1>
+        <div class="page-sub">{{ item.inventory_id }} · {{ item.category }}{% if item.manufacturer %} · {{ item.manufacturer }}{% endif %}</div>
+    </div>
+    {% if item.sds_file_data %}<a class="btn btn-secondary" href="{{ url_for('sds_document', item_id=item.id) }}" target="_blank" rel="noopener noreferrer">Open PDF</a>
+    {% elif item.sds_url %}<a class="btn btn-secondary" href="{{ item.sds_url }}" target="_blank" rel="noopener noreferrer">Open original SDS</a>{% endif %}
+</div>
+{% if item.sds_file_data %}
+<div class="card" style="overflow:hidden;">
+    <iframe src="{{ url_for('sds_document', item_id=item.id) }}" title="Safety Data Sheet for {{ item.name }}" style="display:block;width:100%;height:75vh;border:0;" loading="lazy"></iframe>
+</div>
+{% elif item.sds_url %}
+<div class="card" style="overflow:hidden;">
+    <iframe src="{{ item.sds_url }}" title="Safety Data Sheet for {{ item.name }}" style="display:block;width:100%;height:75vh;border:0;" loading="lazy"></iframe>
+</div>
+<p class="item-panel-help" style="margin-top:10px;">If the document does not display here, use “Open original SDS”. Some suppliers block embedded viewing.</p>
+{% else %}
+<div class="card card-pad"><p class="item-panel-help">There is no SDS document or link for this item yet.</p>
+{% if current_user.role == 'admin' %}<a class="btn btn-primary" href="{{ url_for('item_edit', item_id=item.id) }}">Add SDS</a>{% endif %}</div>
+{% endif %}
+{% endblock %}
