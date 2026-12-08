@@ -2118,3 +2118,35 @@ canvas {
   color: var(--warn-fg);
   font-size: 12px;
 }
+
+/* External SDS document card */
+.sds-external-card {
+  max-width: 720px;
+  text-align: center;
+}
+
+.sds-external-icon {
+  width: 54px;
+  height: 54px;
+  display: grid;
+  place-items: center;
+  margin: 0 auto 12px;
+  border-radius: 12px;
+  background: var(--accent-soft);
+  color: var(--accent);
+  border: 1px solid var(--ok-bd);
+  font-size: 12px;
+  font-weight: 800;
+  letter-spacing: .06em;
+}
+
+.sds-external-card h2 {
+  margin: 0 0 8px;
+  color: var(--ink);
+  font-size: 18px;
+}
+
+.sds-external-card .item-panel-help {
+  max-width: 560px;
+  margin: 0 auto 18px;
+}
