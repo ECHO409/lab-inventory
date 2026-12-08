@@ -102,7 +102,7 @@ def create_app(config_overrides=None):
             if "sds_brief" not in existing_columns:
                 connection.execute(db.text("ALTER TABLE items ADD COLUMN sds_brief TEXT"))
             if "sds_reviewed" not in existing_columns:
-                connection.execute(db.text("ALTER TABLE items ADD COLUMN sds_reviewed BOOLEAN DEFAULT 0 NOT NULL"))
+                connection.execute(db.text("ALTER TABLE items ADD COLUMN sds_reviewed BOOLEAN DEFAULT FALSE NOT NULL"))
         bootstrap_admin(app)
         bootstrap_labs(app)
         bootstrap_areas(app)
