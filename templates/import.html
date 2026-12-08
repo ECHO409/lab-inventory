@@ -109,5 +109,9 @@
             <a class="btn btn-ghost" href="{{ url_for('sds_library') }}">Open SDS Library</a>
         </div>
     </form>
+    <form method="post" action="{{ url_for('sync_reviewed_sds') }}" style="margin-top:10px;">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+        <button type="submit" class="btn btn-primary">Sync Reviewed SDS PDFs &amp; Briefs</button>
+    </form>
 </div>
 {% endblock %}

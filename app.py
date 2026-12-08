@@ -132,10 +132,7 @@ def sync_inventory_sds_links(app):
     }
 
     for item in items:
-        fallback_url = find_sds_url(item.name)
-        if fallback_url and item.sds_url != fallback_url:
-            item.sds_url = fallback_url
-            updated += 1
+        fallback_url = None
 
         normalized = " ".join(str(item.name or "").lower().replace("~", " ").split())
         sheet_key = next((key for key in reviewed_sheets if key in normalized), None)
@@ -1025,6 +1022,15 @@ def register_routes(app):
         if result["invalid"]:
             flash("Invalid PDFs or size: " + ", ".join(result["invalid"][:8]), "error")
         return redirect(url_for("import_page"))
+
+    @app.route("/sds/sync-reviewed", methods=["POST"])
+    @role_required("admin")
+    def sync_reviewed_sds():
+        sync_inventory_sds_links(app)
+        log_audit("SDS_SYNC", "Item", None)
+        db.session.commit()
+        flash("Reviewed SDS briefs and PDF files synchronized.", "success")
+        return redirect(url_for("sds_library"))
 
 app = create_app()
 
