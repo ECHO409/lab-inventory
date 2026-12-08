@@ -543,7 +543,7 @@ class SecurityAndBrandingTests(unittest.TestCase):
             self.assertNotIn('class="kpi-label">Reorder</div>', page)
             self.assertNotIn("BELOW MIN", page)
             self.assertIn("Archived Items", page)
-            self.assertIn('href="/archived" class="kpi"', page)
+            self.assertIn('<a href="/archived" class="kpi kpi-link">', page)
             self.assertIn(">1</div>", page)
 
     def test_reagent_and_chemical_sections_use_expiry_tabs(self):

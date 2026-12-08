@@ -100,18 +100,4 @@
     {% endfor %}
 </div>
 
-<!-- Breakdowns -->
-<div class="card card-pad" style="max-width: 720px;">
-    <h3 class="section-title">Category Breakdown</h3>
-    <table class="data" style="border:none;">
-        <tbody>
-            {% for c in categories %}
-            <tr>
-                <td>{{ c }}</td>
-                <td class="num">{{ cat_counts[c] }}</td>
-            </tr>
-            {% endfor %}
-        </tbody>
-    </table>
-</div>
 {% endblock %}
