@@ -23,7 +23,6 @@
                     current_user.username)[0]|upper }}</span>
                 <div>
                     <strong>{{ current_user.full_name or current_user.username }}</strong>
-                    <span>Super Admin</span>
                 </div>
                 <a href="{{ url_for('auth.logout') }}" aria-label="Sign out">Sign out</a>
             </div>
