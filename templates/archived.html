@@ -35,7 +35,13 @@
             {% for it in items %}
             <tr>
                 <td class="mono" style="color:var(--muted);font-size:12px;">{{ it.inventory_id }}</td>
-                <td>{{ it.name }}</td>
+                <td>
+                    <span class="archive-action-needed" title="Action needed: restore or assign archive location"
+                        aria-label="Action needed">
+                        <span aria-hidden="true">⚠</span>
+                        {{ it.name }}
+                    </span>
+                </td>
                 <td>{{ it.category }}</td>
                 <td>{{ it.area.name if it.area else '—' }}</td>
                 <td class="num">{{ it.current_qty|quantity }}</td>

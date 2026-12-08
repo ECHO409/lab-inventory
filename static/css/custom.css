@@ -2095,3 +2095,26 @@ canvas {
     margin-left: 2px;
   }
 }
+
+/* ============================================================
+   Archived action indicator
+   ============================================================ */
+.archive-action-needed {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  color: var(--ink);
+  font-weight: 650;
+}
+
+.archive-action-needed [aria-hidden="true"] {
+  width: 20px;
+  height: 20px;
+  display: inline-grid;
+  place-items: center;
+  border: 1px solid var(--warn-bd);
+  border-radius: 50%;
+  background: var(--warn-bg);
+  color: var(--warn-fg);
+  font-size: 12px;
+}
