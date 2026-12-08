@@ -1,63 +1,85 @@
-{% extends "base.html" %}
-{% block title %}Lab Selection — Admin Portal{% endblock %}
+<!doctype html>
+<html lang="en">
 
-{% block breadcrumb %}
-<span class="sep">/</span>
-<span>Lab Selection</span>
-{% endblock %}
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>Lab Selection — MSU NPRDC Inventory</title>
+    <link rel="stylesheet" href="{{ url_for('static', filename='css/custom.css') }}">
+</head>
 
-{% block content %}
-<div class="lab-selection-page">
-    <div class="lab-selection-heading">
-        <h1>Select Laboratory Inventory</h1>
-        <p>Choose which lab inventory environment you wish to manage and oversee today.</p>
-    </div>
-
-    <div class="lab-card-grid">
-        {% for card in lab_cards %}
-        {% set is_research = card.lab.code == 'research' %}
-        <article class="lab-card {% if is_research %}lab-card-research{% else %}lab-card-diagnostic{% endif %}">
-            <div class="lab-card-icon" aria-hidden="true">
-                {% if is_research %}<span class="lab-icon-microscope">⚗</span>{% else %}<span
-                    class="lab-icon-report">▤</span>{% endif %}
+<body class="lab-selection-body">
+    <main class="lab-selection-shell">
+        <header class="lab-selection-header">
+            <div class="lab-selection-brand">
+                <img src="{{ url_for('static', filename='images/nprdc-sidebar-icon.png') }}" alt="MSU NPRDC">
+                <div>
+                    <strong>MSU NPRDC</strong>
+                    <span>Inventory System</span>
+                </div>
             </div>
-            <h2>{{ card.lab.name }} Inventory</h2>
-            <div class="lab-card-subtitle">{{ 'R&amp;D, Academic &amp; Discovery' if is_research else 'Clinical, Testing
-                &amp; Patient Care' }}</div>
-
-            {% if is_research %}
-            <ul class="lab-card-list">
-                <li>Manage experimental reagents, cell lines, and novel compounds</li>
-                <li>Track active grant-funded equipment and custom chemical lots</li>
-                <li>Monitor protocol-specific consumables and freezer storage</li>
-                <li>Maintain R&amp;D safety data sheets (SDS) and batch lot tracking</li>
-            </ul>
-
-            <div class="lab-card-stats">
-                <span>Active Projects: <strong>{{ card.area_total }}</strong></span>
-                <span>Storage Units: <strong>{{ card.area_total }}</strong></span>
-                <span>Items: <strong>{{ card.item_total }}</strong></span>
+            <div class="lab-selection-user">
+                <span class="lab-profile-avatar" aria-hidden="true">{{ (current_user.full_name or
+                    current_user.username)[0]|upper }}</span>
+                <div>
+                    <strong>{{ current_user.full_name or current_user.username }}</strong>
+                    <span>Super Admin</span>
+                </div>
+                <a href="{{ url_for('auth.logout') }}" aria-label="Sign out">Sign out</a>
             </div>
-            {% endif %}
+        </header>
 
-            {% if not is_research %}
-            <div class="lab-card-diagnostic-spacer"></div>
-            {% endif %}
+        <section class="lab-selection-page" aria-labelledby="lab-selection-title">
+            <div class="lab-selection-heading">
+                <h1 id="lab-selection-title">Select Laboratory Inventory</h1>
+                <p>Choose which lab inventory environment you wish to manage and oversee today.</p>
+            </div>
 
-            <form method="post" action="{{ url_for('select_lab', lab_id=card.lab.id) }}">
-                <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
-                <button type="submit" class="lab-enter-button">
-                    Enter {{ card.lab.name }} <span aria-hidden="true">→</span>
-                </button>
-            </form>
-        </article>
-        {% endfor %}
-    </div>
+            <div class="lab-card-grid">
+                {% for card in lab_cards %}
+                {% set is_research = card.lab.code == 'research' %}
+                <article class="lab-card {% if is_research %}lab-card-research{% else %}lab-card-diagnostic{% endif %}">
+                    <div class="lab-card-icon" aria-hidden="true">
+                        {% if is_research %}
+                        <span class="lab-icon-microscope">⚗</span>
+                        {% else %}
+                        <span class="lab-icon-report">▤</span>
+                        {% endif %}
+                    </div>
+                    <h2>{{ card.lab.name }} Inventory</h2>
+                    <div class="lab-card-subtitle">
+                        {{ 'R&amp;D, Academic &amp; Discovery' if is_research else 'Clinical, Testing &amp; Patient
+                        Care' }}
+                    </div>
 
-    <aside class="lab-selection-notice">
-        <span class="notice-icon" aria-hidden="true">ⓘ</span>
-        <div><strong>Quick Toggle:</strong> You can switch between laboratory views anytime from the top navigation.
-            System status: All inventory databases synced.</div>
-    </aside>
-</div>
-{% endblock %}
+                    {% if is_research %}
+                    <ul class="lab-card-list">
+                        <li>Manage experimental reagents, cell lines, and novel compounds</li>
+                        <li>Track active grant-funded equipment and custom chemical lots</li>
+                        <li>Monitor protocol-specific consumables and freezer storage</li>
+                        <li>Maintain R&amp;D safety data sheets (SDS) and batch lot tracking</li>
+                    </ul>
+                    {% else %}
+                    <div class="lab-card-diagnostic-spacer"></div>
+                    {% endif %}
+
+                    <form method="post" action="{{ url_for('select_lab', lab_id=card.lab.id) }}">
+                        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                        <button type="submit" class="lab-enter-button">
+                            Enter {{ card.lab.name }} <span aria-hidden="true">→</span>
+                        </button>
+                    </form>
+                </article>
+                {% endfor %}
+            </div>
+
+            <aside class="lab-selection-notice">
+                <span class="notice-icon" aria-hidden="true">ⓘ</span>
+                <div><strong>Quick Toggle:</strong> You can switch between laboratory views anytime from the top
+                    navigation. System status: All inventory databases synced.</div>
+            </aside>
+        </section>
+    </main>
+</body>
+
+</html>
