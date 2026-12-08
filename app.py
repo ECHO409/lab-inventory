@@ -102,8 +102,23 @@ def create_app(config_overrides=None):
         bootstrap_admin(app)
         bootstrap_labs(app)
         bootstrap_areas(app)
+        sync_inventory_sds_links(app)
 
     return app
+
+
+def sync_inventory_sds_links(app):
+    from sds_links import find_sds_url
+
+    updated = 0
+    items = Item.query.filter(Item.category.in_(["Reagent", "Chemical"]), Item.is_archived.is_(False)).all()
+    for item in items:
+        if not item.sds_url:
+            item.sds_url = find_sds_url(item.name)
+            updated += 1
+    db.session.commit()
+    if updated:
+        app.logger.info("Added SDS links to %s reagent/chemical items.", updated)
 
 
 def bootstrap_admin(app):

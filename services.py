@@ -16,6 +16,7 @@ from datetime import datetime, date
 import pandas as pd
 
 from models import db, Item, Transaction, Area, CATEGORIES
+from sds_links import find_sds_url
 
 
 # -----------------------------------------------------------------------------
@@ -330,6 +331,7 @@ def _import_sheet(df, user_id, sheet_name):
             notes=_clean(_val(row, "notes")),
             is_archived=qty <= 0,
             created_by_id=user_id,
+            sds_url=find_sds_url(full_name) if mapped_cat in ("Reagent", "Chemical") else None,
         )
         db.session.add(item)
         db.session.flush()
