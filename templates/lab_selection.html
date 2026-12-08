@@ -4,7 +4,7 @@
 <head>
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
-    <title>Lab Selection — MSU NPRDC Inventory</title>
+    <title>Choose a Lab — MSU NPRDC Inventory</title>
     <link rel="stylesheet" href="{{ url_for('static', filename='css/custom.css') }}">
 </head>
 
@@ -12,70 +12,56 @@
     <main class="lab-selection-shell">
         <header class="lab-selection-header">
             <div class="lab-selection-brand">
-                <img src="{{ url_for('static', filename='images/nprdc-sidebar-icon.png') }}" alt="MSU NPRDC">
-                <div>
-                    <strong>MSU NPRDC</strong>
-                    <span>Inventory System</span>
-                </div>
+                <img src="{{ url_for('static', filename='images/nprdc-logo.png') }}" alt="MSU NPRDC official logo">
+            </div>
+            <div class="lab-selection-labs" aria-label="Available laboratory inventories">
+                {% for card in lab_cards %}
+                <span class="lab-selection-chip lab-selection-chip-{{ card.lab.code }}">{{ card.lab.name }}</span>
+                {% endfor %}
             </div>
             <div class="lab-selection-user">
                 <span class="lab-profile-avatar" aria-hidden="true">{{ (current_user.full_name or
                     current_user.username)[0]|upper }}</span>
-                <div>
-                    <strong>{{ current_user.full_name or current_user.username }}</strong>
-                </div>
+                <div><strong>{{ current_user.full_name or current_user.username }}</strong></div>
                 <a href="{{ url_for('auth.logout') }}" aria-label="Sign out">Sign out</a>
             </div>
         </header>
 
         <section class="lab-selection-page" aria-labelledby="lab-selection-title">
             <div class="lab-selection-heading">
+                <span class="lab-selection-eyebrow">Authorized facility access</span>
                 <h1 id="lab-selection-title">Select Laboratory Inventory</h1>
-                <p>Choose which lab inventory environment you wish to manage and oversee today.</p>
+                <p>Choose the laboratory inventory you need to manage.</p>
             </div>
 
             <div class="lab-card-grid">
                 {% for card in lab_cards %}
-                {% set is_research = card.lab.code == 'research' %}
-                <article class="lab-card {% if is_research %}lab-card-research{% else %}lab-card-diagnostic{% endif %}">
-                    <div class="lab-card-icon" aria-hidden="true">
-                        {% if is_research %}
-                        <span class="lab-icon-microscope">⚗</span>
-                        {% else %}
-                        <span class="lab-icon-report">▤</span>
-                        {% endif %}
+                <article class="lab-card lab-card-{{ card.lab.code }}">
+                    <div class="lab-card-topline">
+                        <span class="lab-card-icon" aria-hidden="true">{{ card.short_label }}</span>
+                        <span class="lab-card-count">{{ card.active_items }} Active items</span>
                     </div>
                     <h2>{{ card.lab.name }} Inventory</h2>
-                    <div class="lab-card-subtitle">
-                        {{ 'R&amp;D, Academic &amp; Discovery' if is_research else 'Clinical, Testing &amp; Patient
-                        Care' }}
-                    </div>
-
-                    {% if is_research %}
+                    <p class="lab-card-subtitle">{{ card.subtitle }}</p>
+                    <p class="lab-card-purpose">{{ card.purpose }}</p>
                     <ul class="lab-card-list">
-                        <li>Manage experimental reagents, cell lines, and novel compounds</li>
-                        <li>Track active grant-funded equipment and custom chemical lots</li>
-                        <li>Monitor protocol-specific consumables and freezer storage</li>
-                        <li>Maintain R&amp;D safety data sheets (SDS) and batch lot tracking</li>
+                        {% for detail in card.details %}
+                        <li>{{ detail }}</li>
+                        {% endfor %}
                     </ul>
-                    {% else %}
-                    <div class="lab-card-diagnostic-spacer"></div>
-                    {% endif %}
-
                     <form method="post" action="{{ url_for('select_lab', lab_id=card.lab.id) }}">
                         <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
                         <button type="submit" class="lab-enter-button">
-                            Enter {{ card.lab.name }} <span aria-hidden="true">→</span>
+                            Enter {{ card.lab.name }} <span aria-hidden="true">&#8594;</span>
                         </button>
                     </form>
                 </article>
                 {% endfor %}
             </div>
 
-            <aside class="lab-selection-notice">
-                <span class="notice-icon" aria-hidden="true">ⓘ</span>
-                <div><strong>Quick Toggle:</strong> You can switch between laboratory views anytime from the top
-                    navigation. System status: All inventory databases synced.</div>
+            <aside class="lab-selection-status" role="status">
+                <span class="lab-status-indicator" aria-hidden="true"></span>
+                <span>System status: All {{ lab_cards|length }} laboratory inventories available</span>
             </aside>
         </section>
     </main>

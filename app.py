@@ -214,6 +214,7 @@ def bootstrap_labs(app):
     for code, name, sort_order in (
         ("research", "Research Lab", 0),
         ("diagnostic", "Diagnostic Lab", 1),
+        ("radiology", "Radiology Lab", 2),
     ):
         lab = Lab.query.filter_by(code=code).first()
         if lab is None:
@@ -233,7 +234,44 @@ def bootstrap_labs(app):
                 admin.labs.append(lab)
 
     db.session.commit()
-    app.logger.info("Labs synchronized: Research Lab and Diagnostic Lab")
+    app.logger.info("Labs synchronized: Research, Diagnostic, and Radiology Labs")
+
+
+LAB_SELECTION_INFO = {
+    "research": {
+        "subtitle": "R&D, Academic & Discovery",
+        "purpose": "For experimental work, academic projects, and discovery research.",
+        "details": [
+            "Manage research reagents, cell lines, and novel compounds",
+            "Track grant-funded equipment, chemical lots, and freezer stock",
+            "Monitor protocol-specific supplies and expiry dates",
+            "Keep safety data sheets and stock movements traceable",
+        ],
+        "short_label": "R&D",
+    },
+    "diagnostic": {
+        "subtitle": "Clinical Testing & Patient Care",
+        "purpose": "For diagnostic testing workflows and patient-care laboratory supplies.",
+        "details": [
+            "Manage assay kits, calibrators, controls, and diagnostic reagents",
+            "Track analyzer consumables and specimen-collection supplies",
+            "Monitor reagent lots, expiry dates, and reorder levels",
+            "Maintain safety data sheets and traceable stock movements",
+        ],
+        "short_label": "Dx",
+    },
+    "radiology": {
+        "subtitle": "Imaging, Diagnostics & Radiation Safety",
+        "purpose": "For imaging services, radiology equipment, and radiation-safety supplies.",
+        "details": [
+            "Track imaging consumables, contrast media, and related supplies",
+            "Monitor dosimetry badges, lead apparel, and shielding gear",
+            "Record equipment service dates and stock expiry details",
+            "Keep safety sheets and inventory movements traceable",
+        ],
+        "short_label": "IMG",
+    },
+}
 
 
 DEFAULT_AREAS = [
@@ -407,13 +445,14 @@ def register_routes(app):
         in_30_days = today.fromordinal(today.toordinal() + 30)
         qty = Item.current_qty
         stock_status = Item.stock_status
+        expiry_item = Item.category.in_(EXPIRY_CATEGORIES)
         summary = db.session.query(
             func.count(Item.id),
             func.coalesce(func.sum(case((stock_status == "CRITICAL", 1), else_=0)), 0),
             func.coalesce(func.sum(case((stock_status == "REORDER", 1), else_=0)), 0),
             func.coalesce(func.sum(case((stock_status == "OK", 1), else_=0)), 0),
-            func.coalesce(func.sum(case((Item.expiry_date < today, 1), else_=0)), 0),
-            func.coalesce(func.sum(case((Item.expiry_date.between(today, in_90_days), 1), else_=0)), 0),
+            func.coalesce(func.sum(case((db.and_(expiry_item, Item.expiry_date < today), 1), else_=0)), 0),
+            func.coalesce(func.sum(case((db.and_(expiry_item, Item.expiry_date.between(today, in_90_days)), 1), else_=0)), 0),
             func.coalesce(func.sum(case((db.and_(Item.category == "Equipment", Item.service_due < today), 1), else_=0)), 0),
             func.coalesce(func.sum(case((db.and_(Item.category == "Equipment", Item.service_due.between(today, in_30_days)), 1), else_=0)), 0),
             func.coalesce(func.sum(qty * func.coalesce(Item.unit_value, 0.0)), 0.0),
@@ -444,15 +483,59 @@ def register_routes(app):
             categories=CATEGORIES,
         )
 
+    @app.route("/expiry")
+    @login_required
+    def expiry_items():
+        today = date.today()
+        in_90_days = today + timedelta(days=90)
+        status = request.args.get("status", "expired")
+        if status not in {"expired", "expiring"}:
+            status = "expired"
+
+        query = Item.query.filter(
+            Item.lab_id == get_current_lab().id,
+            Item.category.in_(EXPIRY_CATEGORIES),
+            Item.is_archived.is_(False),
+            Item.expiry_date.is_not(None),
+        )
+        if status == "expired":
+            query = query.filter(Item.expiry_date < today)
+        else:
+            query = query.filter(Item.expiry_date >= today, Item.expiry_date <= in_90_days)
+
+        page_obj = query.order_by(Item.expiry_date, Item.name).paginate(
+            page=max(request.args.get("page", 1, type=int), 1),
+            per_page=50,
+            error_out=False,
+        )
+        counts_query = Item.query.filter(
+            Item.lab_id == get_current_lab().id,
+            Item.category.in_(EXPIRY_CATEGORIES),
+            Item.is_archived.is_(False),
+            Item.expiry_date.is_not(None),
+        )
+        counts = {
+            "expired": counts_query.filter(Item.expiry_date < today).count(),
+            "expiring": counts_query.filter(
+                Item.expiry_date >= today, Item.expiry_date <= in_90_days
+            ).count(),
+        }
+        return render_template(
+            "expiry_items.html", page_obj=page_obj, status=status,
+            counts=counts, today=today,
+        )
+
     @app.route("/service-schedule")
     @login_required
     def service_schedule():
+        lab_id = get_current_lab().id
         today = date.today()
         in_30_days = today + timedelta(days=30)
         status = request.args.get("status", "all")
         if status not in {"all", "overdue", "due_soon", "upcoming"}:
             status = "all"
         query = Item.query.filter(
+            Item.lab_id == lab_id,
             Item.category == "Equipment",
             Item.is_archived.is_(False),
             Item.service_due.is_not(None),
@@ -470,6 +553,7 @@ def register_routes(app):
             error_out=False,
         )
         counts_query = Item.query.filter(
+            Item.lab_id == lab_id,
             Item.category == "Equipment", Item.is_archived.is_(False), Item.service_due.is_not(None)
         )
         counts = {
@@ -948,8 +1032,9 @@ def register_routes(app):
     @app.route("/archived")
     @login_required
     def archived():
+        lab_id = get_current_lab().id
         page_obj = (Item.query.options(selectinload(Item.transactions))
-                    .filter_by(is_archived=True)
+                    .filter_by(lab_id=lab_id, is_archived=True)
                     .order_by(Item.category, Item.name)
                     .paginate(page=max(request.args.get("page", 1, type=int), 1),
                               per_page=50, error_out=False))
@@ -1038,6 +1123,16 @@ def register_routes(app):
                 "active_items": active_items,
                 "item_total": item_total,
                 "area_total": area_total,
+                **LAB_SELECTION_INFO.get(lab.code, {
+                    "subtitle": "Laboratory Inventory",
+                    "purpose": "Manage stock, equipment, safety documents, and inventory records.",
+                    "details": [
+                        "Track active items and stock levels",
+                        "Monitor expiry and equipment service dates",
+                        "Maintain safety documents and traceable transactions",
+                    ],
+                    "short_label": "LAB",
+                }),
             })
 
         return render_template("lab_selection.html", lab_cards=lab_cards)

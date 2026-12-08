@@ -2,7 +2,7 @@ import unittest
 from datetime import date, timedelta
 
 from app import create_app, bootstrap_areas, DEFAULT_AREAS
-from models import db, User, Item, Area, Transaction
+from models import db, User, Item, Area, Lab, Transaction
 
 
 class SecurityAndBrandingTests(unittest.TestCase):
@@ -52,12 +52,7 @@ class SecurityAndBrandingTests(unittest.TestCase):
 
     def test_admin_can_open_edit_page(self):
         with self.app.test_client() as client:
-            login = client.post(
-                "/login",
-                data={"username": self.admin_user, "password": "StrongPass!123"},
-                follow_redirects=True,
-            )
-            self.assertEqual(login.status_code, 200)
+            self._login_admin(client)
             response = client.get(f"/item/{self.item_id}/edit")
             self.assertIn(response.status_code, (200, 302))
 
@@ -80,6 +75,60 @@ class SecurityAndBrandingTests(unittest.TestCase):
             self.assertIn("National Pathology Research and Diagnostic Centre", text)
             self.assertIn("MSU NPRDC", text)
 
+    def test_admin_lands_on_branded_three_lab_selection(self):
+        with self.app.test_client() as client:
+            response = client.post(
+                "/login",
+                data={"username": self.admin_user, "password": "StrongPass!123"},
+                follow_redirects=True,
+            )
+            self.assertEqual(response.status_code, 200)
+            self.assertEqual(response.request.path, "/lab-selection")
+            page = response.get_data(as_text=True)
+            for lab_name in ("Research Lab", "Diagnostic Lab", "Radiology Lab"):
+                self.assertIn(f"{lab_name} Inventory", page)
+            for focus in ("cell lines", "assay kits", "dosimetry badges"):
+                self.assertIn(focus, page)
+            self.assertIn("images/nprdc-logo.png", page)
+            self.assertNotIn("NexusLIMS", page)
+
+    def test_dashboard_alerts_link_to_lab_filtered_records(self):
+        with self.app.test_client() as client:
+            self._login_admin(client)
+            with self.app.app_context():
+                research = Lab.query.filter_by(code="research").one()
+                db.session.add_all([
+                    Item(
+                        lab_id=research.id, inventory_id="EXP-001", name="Expired reagent",
+                        category="Chemical", opening_qty=1, unit="bottle",
+                        expiry_date=date.today() - timedelta(days=1),
+                    ),
+                    Item(
+                        lab_id=research.id, inventory_id="SVC-001", name="Overdue equipment",
+                        category="Equipment", opening_qty=1, unit="each",
+                        service_due=date.today() - timedelta(days=1),
+                    ),
+                    Item(
+                        lab_id=research.id, inventory_id="ARC-001", name="Archived supply",
+                        category="Consumable", opening_qty=0, unit="box", is_archived=True,
+                    ),
+                ])
+                db.session.commit()
+
+            dashboard = client.get("/")
+            self.assertEqual(dashboard.status_code, 200)
+            page = dashboard.get_data(as_text=True)
+            self.assertIn('/expiry?status=expired', page)
+            self.assertIn('/service-schedule?status=overdue', page)
+            self.assertIn('/archived', page)
+
+            expired = client.get("/expiry?status=expired")
+            self.assertIn("Expired reagent", expired.get_data(as_text=True))
+            service = client.get("/service-schedule?status=overdue")
+            self.assertIn("Overdue equipment", service.get_data(as_text=True))
+            archive = client.get("/archived")
+            self.assertIn("Archived supply", archive.get_data(as_text=True))
+
     def test_login_page_has_no_decorative_icons(self):
         with self.app.test_client() as client:
             response = client.get("/login")
@@ -89,10 +138,17 @@ class SecurityAndBrandingTests(unittest.TestCase):
             self.assertNotIn("<svg", text)
 
     def _login_admin(self, client):
-        return client.post("/login", data={
+        response = client.post("/login", data={
             "username": self.admin_user,
             "password": "StrongPass!123",
         })
+        if response.headers.get("Location") == "/lab-selection":
+            client.get("/lab-selection")
+            with self.app.app_context():
+                research_lab = Lab.query.filter_by(code="research").one()
+                lab_id = research_lab.id
+            client.post(f"/lab/{lab_id}/select")
+        return response
 
     def test_item_detail_page_renders(self):
         with self.app.app_context():
@@ -136,7 +192,7 @@ class SecurityAndBrandingTests(unittest.TestCase):
                 data={"username": self.admin_user, "password": "StrongPass!123"},
             )
             self.assertEqual(response.status_code, 302)
-            self.assertEqual(response.headers["Location"], "/")
+            self.assertEqual(response.headers["Location"], "/lab-selection")
 
     def test_issue_cannot_exceed_current_stock(self):
         with self.app.test_client() as client:
