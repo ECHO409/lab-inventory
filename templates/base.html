@@ -103,6 +103,22 @@
                     {% block breadcrumb %}{% endblock %}
                 </div>
                 <div class="topbar-spacer"></div>
+                {% if current_user.role == 'admin' %}
+                <a class="admin-portal"
+                    href="{{ url_for('lab_selection') if request.endpoint != 'lab_selection' else '#' }}">
+                    <span class="admin-portal-icon" aria-hidden="true">♙</span>
+                    <span>Admin Portal</span>
+                </a>
+                <div class="topbar-profile">
+                    <span class="profile-avatar" aria-hidden="true">{{ (current_user.full_name or
+                        current_user.username)[0]|upper }}</span>
+                    <span class="profile-copy">
+                        <strong>{{ current_user.full_name or current_user.username }}</strong>
+                        <small>({{ 'Super Admin' if current_user.role == 'admin' else current_user.role|title
+                            }})</small>
+                    </span>
+                </div>
+                {% endif %}
                 <div class="topbar-search">
                     <form method="get" action="{{ url_for('section', category='Apparatus') }}">
                         <input type="text" name="q" placeholder="Search inventory..."

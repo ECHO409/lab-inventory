@@ -271,7 +271,10 @@ def register_routes(app):
             abort(403)
         session["lab_id"] = lab.id
         flash(f"Switched to {lab.name}.", "success")
-        return redirect(request.referrer or url_for("index"))
+        referrer = request.referrer or ""
+        if "/lab-selection" in referrer:
+            return redirect(url_for("index"))
+        return redirect(referrer or url_for("index"))
 
     @app.route("/health")
     def health():
@@ -912,6 +915,27 @@ def register_routes(app):
             download_name=f"master_inventory_sop_{stamp}.xlsx",
         )
 
+    # ----- Lab selection -----------------------------------------------------
+    @app.route("/lab-selection")
+    @login_required
+    def lab_selection():
+        if current_user.role != "admin":
+            return redirect(url_for("index"))
+
+        labs = accessible_labs()
+        lab_cards = []
+        for lab in labs:
+            active_items = Item.query.filter_by(lab_id=lab.id, is_archived=False).count()
+            item_total = Item.query.filter_by(lab_id=lab.id).count()
+            area_total = Area.query.filter_by(lab_id=lab.id, is_active=True).count()
+            lab_cards.append({
+                "lab": lab,
+                "active_items": active_items,
+                "item_total": item_total,
+                "area_total": area_total,
+            })
+
+        return render_template("lab_selection.html", lab_cards=lab_cards)
 
 app = create_app()
 

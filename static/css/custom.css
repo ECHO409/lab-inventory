@@ -1854,3 +1854,273 @@ canvas {
   border-left-color: var(--accent);
   font-weight: 700;
 }
+
+/* ============================================================
+   Admin lab selection
+   ============================================================ */
+.admin-portal {
+  height: 34px;
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  padding: 0 11px;
+  border: 1px solid #d8dee8;
+  border-radius: 8px;
+  background: #fff;
+  color: #1e293b;
+  font-size: 12px;
+  font-weight: 700;
+  box-shadow: 0 1px 2px rgba(15, 23, 42, .03);
+}
+
+.admin-portal-icon {
+  display: grid;
+  place-items: center;
+  width: 17px;
+  height: 17px;
+  color: #334155;
+  font-size: 15px;
+}
+
+.topbar-profile {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 154px;
+}
+
+.profile-avatar {
+  width: 34px;
+  height: 34px;
+  display: grid;
+  place-items: center;
+  flex: 0 0 34px;
+  border: 2px solid #fff;
+  border-radius: 50%;
+  background: linear-gradient(145deg, #d9bca8, #a9b7c6);
+  color: #fff;
+  box-shadow: 0 0 0 1px #dbe1ea;
+  font-family: Georgia, serif;
+  font-weight: 700;
+}
+
+.profile-copy {
+  display: flex;
+  flex-direction: column;
+  line-height: 1.15;
+}
+
+.profile-copy strong {
+  font-size: 12px;
+  color: #1e293b;
+  white-space: nowrap;
+}
+
+.profile-copy small {
+  margin-top: 3px;
+  color: #64748b;
+  font-size: 10px;
+}
+
+.lab-selection-page {
+  max-width: 1080px;
+  margin: 38px auto 0;
+  padding: 28px;
+  border: 1px solid #dfe4ea;
+  border-radius: 10px;
+  background: rgba(255, 255, 255, .96);
+  box-shadow: 0 12px 28px rgba(15, 23, 42, .07);
+}
+
+.lab-selection-heading {
+  margin-bottom: 34px;
+}
+
+.lab-selection-heading h1 {
+  margin: 0;
+  color: #1e293b;
+  font-size: 28px;
+  line-height: 1.15;
+  letter-spacing: -.04em;
+}
+
+.lab-selection-heading p {
+  margin: 7px 0 0;
+  color: #475569;
+  font-size: 14px;
+}
+
+.lab-card-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 22px;
+}
+
+.lab-card {
+  min-height: 376px;
+  display: flex;
+  flex-direction: column;
+  padding: 20px;
+  border: 2px solid;
+  border-radius: 10px;
+  background: #fff;
+}
+
+.lab-card-research {
+  border-color: #5eb7c6;
+}
+
+.lab-card-diagnostic {
+  border-color: #1e2c63;
+}
+
+.lab-card-icon {
+  width: 56px;
+  height: 56px;
+  display: grid;
+  place-items: center;
+  margin-bottom: 18px;
+  border-radius: 10px;
+  color: #fff;
+  font-family: Georgia, serif;
+  font-size: 30px;
+}
+
+.lab-card-research .lab-card-icon {
+  background: #2aa4b5;
+}
+
+.lab-card-diagnostic .lab-card-icon {
+  background: #1f2a67;
+}
+
+.lab-card h2 {
+  margin: 0;
+  color: #1e293b;
+  font-size: 20px;
+  letter-spacing: -.02em;
+}
+
+.lab-card-subtitle {
+  width: fit-content;
+  margin-top: 8px;
+  padding: 4px 9px;
+  border-radius: 6px;
+  background: #edf8fa;
+  color: #334155;
+  font-size: 11px;
+}
+
+.lab-card-diagnostic .lab-card-subtitle {
+  background: #eef2f9;
+}
+
+.lab-card-list {
+  margin: 14px 0 12px;
+  padding-left: 18px;
+  color: #334155;
+  font-size: 13px;
+  line-height: 1.55;
+}
+
+.lab-card-list li {
+  margin: 5px 0;
+}
+
+.lab-card-list li::marker {
+  color: #94a3b8;
+}
+
+.lab-card-stats {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 7px;
+  margin: auto 0 16px;
+}
+
+.lab-card-stats span {
+  padding: 4px 9px;
+  border: 1px solid #edf0f4;
+  border-radius: 99px;
+  background: #f8fafc;
+  color: #475569;
+  font-size: 10.5px;
+}
+
+.lab-enter-button {
+  width: 100%;
+  height: 38px;
+  border: 0;
+  border-radius: 7px;
+  color: #fff;
+  background: #249bb0;
+  font-size: 13px;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.lab-card-diagnostic .lab-enter-button {
+  background: #243b7a;
+}
+
+.lab-enter-button:hover {
+  filter: brightness(.94);
+}
+
+.lab-selection-notice {
+  display: flex;
+  align-items: flex-start;
+  gap: 9px;
+  margin-top: 28px;
+  padding: 10px 12px;
+  border: 1px solid #dde3ea;
+  border-radius: 8px;
+  background: #f8fafc;
+  color: #475569;
+  font-size: 11.5px;
+}
+
+.notice-icon {
+  color: #64748b;
+  font-size: 14px;
+}
+
+@media (max-width: 900px) {
+  .lab-selection-page {
+    margin-top: 20px;
+  }
+
+  .lab-card-grid {
+    grid-template-columns: 1fr;
+  }
+
+  .topbar-profile {
+    display: none;
+  }
+
+  .topbar-search {
+    display: none;
+  }
+}
+
+@media (max-width: 600px) {
+  .lab-selection-page {
+    padding: 18px 14px;
+  }
+
+  .lab-selection-heading h1 {
+    font-size: 23px;
+  }
+
+  .lab-card {
+    min-height: 0;
+  }
+
+  .admin-portal {
+    margin-left: auto;
+  }
+}
+
+.lab-card-diagnostic-spacer {
+  flex: 1;
+}

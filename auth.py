@@ -58,7 +58,11 @@ def login():
             db.session.commit()
             _log(user, "LOGIN", "User", user.id)
             next_url = _safe_next_url(request.args.get("next"))
-            return redirect(next_url or url_for("index"))
+            if next_url:
+                return redirect(next_url)
+            if user.role == "admin":
+                return redirect(url_for("lab_selection"))
+            return redirect(url_for("index"))
         flash("Invalid credentials.", "error")
 
     return render_template("login.html", form=form)
