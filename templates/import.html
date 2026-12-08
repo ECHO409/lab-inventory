@@ -93,4 +93,21 @@
     </div>
 </div>
 {% endif %}
+
+<div class="card card-pad" style="max-width:760px;margin-top:16px;">
+    <h3 class="section-title">Bulk SDS PDF Import</h3>
+    <p class="page-sub">Place PDFs in <span class="mono">sds_downloads/</span>, or select multiple Fisher Scientific
+        PDFs below. Filenames containing the inventory item name are matched automatically.</p>
+    <form method="post" action="{{ url_for('bulk_sds_import') }}" enctype="multipart/form-data">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+        <div class="field">
+            <label>Fisher Scientific SDS PDFs</label>
+            <input type="file" name="sds_files" accept="application/pdf,.pdf" multiple>
+        </div>
+        <div class="form-actions">
+            <button type="submit" class="btn btn-secondary">Upload &amp; Match SDS PDFs</button>
+            <a class="btn btn-ghost" href="{{ url_for('sds_library') }}">Open SDS Library</a>
+        </div>
+    </form>
+</div>
 {% endblock %}

@@ -966,6 +966,29 @@ def register_routes(app):
 
         return render_template("lab_selection.html", lab_cards=lab_cards)
 
+    @app.route("/sds/bulk-import", methods=["POST"])
+    @role_required("admin")
+    def bulk_sds_import():
+        from sds_bulk_import import import_sds_files
+
+        folder_path = app.root_path + "/sds_downloads"
+        uploaded_files = request.files.getlist("sds_files")
+
+        try:
+            result = import_sds_files(uploaded_files, folder_path if not uploaded_files else None)
+        except Exception as e:
+            db.session.rollback()
+            flash(f"SDS import failed: {e}", "error")
+            return redirect(url_for("import_page"))
+
+        if result["matched_count"]:
+            flash(f"Imported SDS PDFs for {result['matched_count']} item(s).", "success")
+        if result["unmatched"]:
+            flash("Could not match: " + ", ".join(result["unmatched"][:8]), "warning")
+        if result["invalid"]:
+            flash("Invalid PDFs or size: " + ", ".join(result["invalid"][:8]), "error")
+        return redirect(url_for("import_page"))
+
 app = create_app()
 
 
