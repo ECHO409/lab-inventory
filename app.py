@@ -183,9 +183,10 @@ def sync_inventory_sds_links(app):
             if pdf_path.exists() and not item.sds_file_data:
                 item.sds_file_name = pdf_path.name
                 item.sds_file_data = pdf_path.read_bytes()
-            item.sds_brief = sheet["brief"]
-            item.sds_reviewed = True
-            item.sds_revision_date = sheet["revision"]
+            if sheet is not None:
+                item.sds_brief = sheet["brief"]
+                item.sds_reviewed = True
+                item.sds_revision_date = sheet["revision"]
             updated += 1
 
     db.session.commit()
