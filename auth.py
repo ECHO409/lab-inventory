@@ -1,7 +1,7 @@
 from functools import wraps
 from datetime import datetime
 from urllib.parse import urljoin, urlparse
-from flask import Blueprint, render_template, redirect, url_for, request, flash
+from flask import Blueprint, render_template, redirect, url_for, request, flash, session
 from flask_login import login_user, logout_user, login_required, current_user
 
 from models import db, User, AuditLog
@@ -47,6 +47,9 @@ def _log(user, action, entity_type=None, entity_id=None):
 @auth_bp.route("/login", methods=["GET", "POST"])
 def login():
     if current_user.is_authenticated:
+        if current_user.role == "admin":
+            session.pop("lab_id", None)
+            return redirect(url_for("lab_selection"))
         return redirect(url_for("index"))
 
     form = LoginForm()
@@ -58,10 +61,11 @@ def login():
             db.session.commit()
             _log(user, "LOGIN", "User", user.id)
             next_url = _safe_next_url(request.args.get("next"))
+            if user.role == "admin":
+                session.pop("lab_id", None)
+                return redirect(url_for("lab_selection"))
             if next_url:
                 return redirect(next_url)
-            if user.role == "admin":
-                return redirect(url_for("lab_selection"))
             return redirect(url_for("index"))
         flash("Invalid credentials.", "error")
 
@@ -77,6 +81,7 @@ def forgot_password():
 @login_required
 def logout():
     _log(current_user, "LOGOUT", "User", current_user.id)
+    session.pop("lab_id", None)
     logout_user()
     flash("Signed out.", "success")
     return redirect(url_for("auth.login"))

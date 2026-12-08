@@ -59,6 +59,17 @@ def create_app(config_overrides=None):
 
     app.register_blueprint(auth_bp)
 
+    @app.before_request
+    def require_lab_selection():
+        if not current_user.is_authenticated or current_user.role != "admin":
+            return None
+        allowed = {"lab_selection", "select_lab", "auth.login", "auth.logout", "health", "static"}
+        if request.endpoint in allowed:
+            return None
+        if not session.get("lab_id"):
+            return redirect(url_for("lab_selection"))
+        return None
+
     @app.context_processor
     def inject_globals():
         return {"CATEGORIES": CATEGORIES, "LOCATIONS": LOCATIONS}
@@ -300,6 +311,8 @@ def register_routes(app):
     @app.route("/")
     @login_required
     def index():
+        if current_user.role == "admin" and not session.get("lab_id"):
+            return redirect(url_for("lab_selection"))
         lab = get_current_lab()
         today = date.today()
         in_90_days = today.fromordinal(today.toordinal() + 90)
