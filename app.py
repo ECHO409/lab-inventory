@@ -113,8 +113,9 @@ def sync_inventory_sds_links(app):
     updated = 0
     items = Item.query.filter(Item.category.in_(["Reagent", "Chemical"]), Item.is_archived.is_(False)).all()
     for item in items:
-        if not item.sds_url:
-            item.sds_url = find_sds_url(item.name)
+        fisher_url = find_sds_url(item.name)
+        if item.sds_url != fisher_url:
+            item.sds_url = fisher_url
             updated += 1
     db.session.commit()
     if updated:
