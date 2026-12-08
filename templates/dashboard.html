@@ -46,7 +46,7 @@
 
 <div class="kpi-grid dashboard-kpis-primary">
     <div class="kpi dashboard-kpi-total">
-        <div class="kpi-label">Total Inventory Lines</div>
+        <div class="kpi-label">Active Inventory Lines</div>
         <div class="kpi-value">{{ total_lines }}</div>
         <span class="kpi-status"><i></i>Active Items</span>
     </div>
@@ -62,7 +62,7 @@
         <span class="kpi-action" aria-hidden="true">Review expired &#8599;</span>
     </a>
     <div class="kpi dashboard-kpi-archive">
-        <div class="kpi-label"><span><i class="dashboard-kpi-icon">&#9635;</i>Archived Items</span></div>
+        <div class="kpi-label"><span><i class="dashboard-kpi-icon">&#9635;</i>Archived (Out of Stock)</span></div>
         <div class="kpi-value">{{ archived_count }}</div>
         <div class="kpi-button-row">
             <a class="kpi-button kpi-button-secondary" href="{{ url_for('archived') }}">View archive</a>
@@ -89,6 +89,11 @@
         <div class="kpi-value danger">{{ service_overdue }}</div>
         <span class="kpi-action" aria-hidden="true">Review overdue &#8599;</span>
     </a>
+</div>
+
+<div class="dashboard-record-breakdown" aria-label="Inventory record breakdown">
+    <strong>Record breakdown</strong>
+    <span>{{ ok }} OK + {{ expired }} expired + {{ stock_attention }} needing stock review + {{ archived_count }} archived = {{ total_records }} total records</span>
 </div>
 
 <!-- Sections -->

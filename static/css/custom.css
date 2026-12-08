@@ -2980,6 +2980,25 @@ canvas {
   margin-bottom: 12px;
 }
 
+.dashboard-record-breakdown {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 12px;
+  margin: 0 0 20px;
+  padding: 10px 13px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: #fff;
+  color: var(--ink-2);
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+}
+
+.dashboard-record-breakdown strong {
+  color: var(--ink);
+}
+
 .dashboard-kpis-primary .kpi,
 .dashboard-kpis-secondary .kpi {
   min-height: 142px;

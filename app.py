@@ -449,11 +449,16 @@ def register_routes(app):
         qty = Item.current_qty
         stock_status = Item.stock_status
         expiry_item = Item.category.in_(EXPIRY_CATEGORIES)
+        not_expired = db.or_(
+            ~expiry_item,
+            Item.expiry_date.is_(None),
+            Item.expiry_date >= today,
+        )
         summary = db.session.query(
             func.count(Item.id),
             func.coalesce(func.sum(case((stock_status == "CRITICAL", 1), else_=0)), 0),
             func.coalesce(func.sum(case((stock_status == "REORDER", 1), else_=0)), 0),
-            func.coalesce(func.sum(case((stock_status == "OK", 1), else_=0)), 0),
+            func.coalesce(func.sum(case((db.and_(stock_status == "OK", not_expired), 1), else_=0)), 0),
             func.coalesce(func.sum(case((db.and_(expiry_item, Item.expiry_date < today), 1), else_=0)), 0),
             func.coalesce(func.sum(case((db.and_(expiry_item, Item.expiry_date.between(today, in_90_days)), 1), else_=0)), 0),
             func.coalesce(func.sum(case((db.and_(Item.category == "Equipment", Item.service_due < today), 1), else_=0)), 0),
@@ -464,6 +469,7 @@ def register_routes(app):
          near_expiry, service_overdue, service_due_30, total_value) = summary
         total_value = round(total_value, 2)
         archived_count = Item.query.filter_by(lab_id=lab.id, is_archived=True).count()
+        stock_attention = total_lines - ok - expired
         cat_counts = dict(
             db.session.query(Item.category, func.count(Item.id))
             .filter(Item.lab_id == lab.id, Item.is_archived.is_(False)).group_by(Item.category).all()
@@ -482,6 +488,8 @@ def register_routes(app):
             service_overdue=service_overdue,
             total_value=total_value,
             archived_count=archived_count,
+            stock_attention=stock_attention,
+            total_records=total_lines + archived_count,
             cat_counts=cat_counts,
             categories=CATEGORIES,
         )
