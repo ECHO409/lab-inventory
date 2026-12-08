@@ -543,8 +543,42 @@ class SecurityAndBrandingTests(unittest.TestCase):
             self.assertNotIn('class="kpi-label">Reorder</div>', page)
             self.assertNotIn("BELOW MIN", page)
             self.assertIn("Archived Items", page)
-            self.assertIn('<a href="/archived" class="kpi kpi-link">', page)
+            self.assertIn('href="/archived"', page)
             self.assertIn(">1</div>", page)
+
+    def test_dashboard_hides_alert_strip_when_no_alert_counts_exist(self):
+        with self.app.test_client() as client:
+            self._login_admin(client)
+            response = client.get("/")
+            self.assertEqual(response.status_code, 200)
+            page = response.get_data(as_text=True)
+            self.assertNotIn('aria-label="Inventory alerts"', page)
+            self.assertNotIn("0 Service Overdue", page)
+            self.assertNotIn('class="dashboard-export"', page)
+            self.assertNotIn('class="dashboard-bell"', page)
+            self.assertNotIn("dashboard-section-icon", page)
+
+    def test_dashboard_reorder_action_opens_low_stock_review(self):
+        with self.app.test_client() as client:
+            self._login_admin(client)
+            with self.app.app_context():
+                research = Lab.query.filter_by(code="research").one()
+                db.session.add(Item(
+                    lab_id=research.id,
+                    inventory_id="RGT-LOW-001",
+                    name="Low stock reagent",
+                    category="Reagent",
+                    opening_qty=1,
+                    min_level=2,
+                    reorder_level=4,
+                    unit="bottle",
+                ))
+                db.session.commit()
+            dashboard = client.get("/")
+            self.assertIn('href="/stock-review"', dashboard.get_data(as_text=True))
+            review = client.get("/stock-review")
+            self.assertEqual(review.status_code, 200)
+            self.assertIn("Low stock reagent", review.get_data(as_text=True))
 
     def test_reagent_and_chemical_sections_use_expiry_tabs(self):
         with self.app.app_context():

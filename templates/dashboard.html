@@ -7,95 +7,110 @@
 {% endblock %}
 
 {% block content %}
+{% set has_alerts = expired or near_expiry or archived_count or service_overdue or service_due_30 %}
 <div class="page-header">
     <div>
         <h1 class="page-title">Dashboard</h1>
         <div class="page-sub">Live summary from the Master Inventory</div>
     </div>
+    <span class="dashboard-avatar" aria-label="{{ current_user.full_name or current_user.username }}">
+        {{ (current_user.full_name or current_user.username)[0]|upper }}
+    </span>
 </div>
 
-<section
-    class="dashboard-alerts {% if not expired and not near_expiry and not archived_count and not service_overdue and not service_due_30 %}dashboard-alerts-clear{% endif %}"
-    aria-label="Inventory alerts">
-    <div class="dashboard-alerts-title">
-        {% if expired or near_expiry or archived_count or service_overdue or service_due_30 %}
-        <span aria-hidden="true">&#9888;</span><strong>Alerts</strong>
-        {% else %}
-        <span class="dashboard-alert-dot" aria-hidden="true"></span><strong>All clear</strong>
-        {% endif %}
+{% if has_alerts %}
+<section class="dashboard-alerts" aria-label="Inventory alerts">
+    <div class="dashboard-alerts-heading">
+        <span class="dashboard-alerts-symbol" aria-hidden="true">&#9888;</span>
+        <span><strong>Action Needed</strong><small>System Alerts</small></span>
     </div>
     <div class="dashboard-alerts-list">
-        {% if expired %}<a class="dashboard-alert dashboard-alert-danger"
-            href="{{ url_for('expiry_items', status='expired') }}">{{ expired }} expired item{{ '' if expired == 1 else
-            's' }} require review</a>{% endif %}
-        {% if near_expiry %}<a class="dashboard-alert dashboard-alert-warning"
-            href="{{ url_for('expiry_items', status='expiring') }}">{{ near_expiry }} item{{ '' if near_expiry == 1 else
-            's' }} nearing expiry</a>{% endif %}
-        {% if archived_count %}<a class="dashboard-alert" href="{{ url_for('archived') }}">{{ archived_count }} item{{
-            '' if archived_count == 1 else 's' }} in archive</a>{% endif %}
-        <a class="dashboard-alert {% if service_overdue %}dashboard-alert-danger{% endif %}"
-            href="{{ url_for('service_schedule', status='overdue') }}">{{ service_overdue }} service overdue</a>
-        {% if service_due_30 %}<a class="dashboard-alert dashboard-alert-warning"
-            href="{{ url_for('service_schedule', status='due_soon') }}">{{ service_due_30 }} service due within 30
-            days</a>{% endif %}
-        {% if not expired and not near_expiry and not archived_count and not service_overdue and not service_due_30
-        %}<span class="dashboard-alert-clear">No expired, near-expiry, archived, or overdue items for this lab.</span>{%
-        endif %}
+        {% if expired %}<a class="dashboard-alert-chip dashboard-alert-chip-danger"
+            href="{{ url_for('expiry_items', status='expired') }}"><i></i>{{ expired }} Expired Item <span
+                aria-hidden="true">&#8594;</span></a>{% endif %}
+        {% if archived_count %}<a class="dashboard-alert-chip dashboard-alert-chip-blue"
+            href="{{ url_for('archived') }}"><i aria-hidden="true">&#9635;</i>{{ archived_count }} Items in Archive
+            <span aria-hidden="true">&#8594;</span></a>{% endif %}
+        {% if service_overdue %}<a class="dashboard-alert-chip dashboard-alert-chip-green"
+            href="{{ url_for('service_schedule', status='overdue') }}"><i aria-hidden="true">&#10003;</i>{{
+            service_overdue }} Service Overdue <span aria-hidden="true">&#8594;</span></a>{% endif %}
+        {% if near_expiry %}<a class="dashboard-alert-chip dashboard-alert-chip-amber"
+            href="{{ url_for('expiry_items', status='expiring') }}"><i></i>{{ near_expiry }} Near Expiry <span
+                aria-hidden="true">&#8594;</span></a>{% endif %}
+        {% if service_due_30 %}<a class="dashboard-alert-chip dashboard-alert-chip-amber"
+            href="{{ url_for('service_schedule', status='due_soon') }}"><i aria-hidden="true">&#9719;</i>{{
+            service_due_30 }} Service Due <span aria-hidden="true">&#8594;</span></a>{% endif %}
     </div>
-    {% if expired %}<a class="dashboard-alert-count" href="{{ url_for('expiry_items', status='expired') }}">{{ expired
-        }} Item{{ '' if expired == 1 else 's' }} Expired</a>{% endif %}
+    {% if expired %}<a class="dashboard-alert-review" href="{{ url_for('expiry_items', status='expired') }}">Review
+        Expired <span aria-hidden="true">&#8594;</span></a>
+    {% elif near_expiry %}<a class="dashboard-alert-review"
+        href="{{ url_for('expiry_items', status='expiring') }}">Review Near Expiry <span
+            aria-hidden="true">&#8594;</span></a>
+    {% elif archived_count %}<a class="dashboard-alert-review" href="{{ url_for('archived') }}">View Archive <span
+            aria-hidden="true">&#8594;</span></a>
+    {% elif service_overdue %}<a class="dashboard-alert-review"
+        href="{{ url_for('service_schedule', status='overdue') }}">Review Service <span
+            aria-hidden="true">&#8594;</span></a>
+    {% else %}<a class="dashboard-alert-review" href="{{ url_for('service_schedule', status='due_soon') }}">View
+        Schedule <span aria-hidden="true">&#8594;</span></a>{% endif %}
 </section>
+{% endif %}
 
-<!-- KPIs row 1 -->
-<div class="kpi-grid">
-    <div class="kpi">
+<div class="kpi-grid dashboard-kpis-primary">
+    <div class="kpi dashboard-kpi-total">
         <div class="kpi-label">Total Inventory Lines</div>
         <div class="kpi-value">{{ total_lines }}</div>
+        <span class="kpi-status"><i></i>Active Items</span>
     </div>
-    <a href="{{ url_for('expiry_items', status='expiring') }}" class="kpi kpi-link">
+    <a href="{{ url_for('expiry_items', status='expiring') }}" class="kpi kpi-link dashboard-kpi-expiry">
         <div class="kpi-label">Near Expiry (≤90 days)</div>
         <div class="kpi-value warn">{{ near_expiry }}</div>
         <span class="kpi-action" aria-hidden="true">View items &#8599;</span>
     </a>
-    <a href="{{ url_for('expiry_items', status='expired') }}" class="kpi kpi-link kpi-danger">
-        <div class="kpi-label">Expired</div>
+    <a href="{{ url_for('expiry_items', status='expired') }}" class="kpi kpi-link kpi-danger dashboard-kpi-expired">
+        <div class="kpi-label"><span><i class="dashboard-kpi-icon">&#9888;</i>Expired</span>{% if expired %}<span
+                class="kpi-badge kpi-badge-danger">Action Required</span>{% endif %}</div>
         <div class="kpi-value danger">{{ expired }}</div>
         <span class="kpi-action" aria-hidden="true">Review expired &#8599;</span>
     </a>
-    <a href="{{ url_for('archived') }}" class="kpi kpi-link">
-        <div class="kpi-label">Archived Items <span class="kpi-badge">View archive</span></div>
+    <div class="kpi dashboard-kpi-archive">
+        <div class="kpi-label"><span><i class="dashboard-kpi-icon">&#9635;</i>Archived Items</span></div>
         <div class="kpi-value">{{ archived_count }}</div>
-    </a>
+        <div class="kpi-button-row">
+            <a class="kpi-button kpi-button-secondary" href="{{ url_for('archived') }}">View archive</a>
+            <a class="kpi-button kpi-button-primary" href="{{ url_for('stock_review') }}">Reorder <span
+                    aria-hidden="true">&#8599;</span></a>
+        </div>
+    </div>
 </div>
 
-<!-- KPIs row 2 -->
-<div class="kpi-grid">
+<div class="kpi-grid dashboard-kpis-secondary">
     <div class="kpi">
-        <div class="kpi-label">Items OK</div>
+        <div class="kpi-label"><span><i class="dashboard-kpi-icon dashboard-icon-green">&#10003;</i>Items OK</span>
+        </div>
         <div class="kpi-value">{{ ok }}</div>
+        <span class="kpi-status kpi-status-green"><i></i>{{ ok }} Items OK</span>
     </div>
     <a href="{{ url_for('service_schedule', status='due_soon') }}" class="kpi kpi-link">
-        <div class="kpi-label">Equipment Service Due (Next 30 Days) <span class="kpi-icon"
-                aria-hidden="true">&#128197;</span></div>
+        <div class="kpi-label">Equipment Service Due (Next 30 Days)</div>
         <div class="kpi-value warn">{{ service_due_30 }}</div>
         <span class="kpi-action" aria-hidden="true">Open service schedule &#8599;</span>
     </a>
     <a href="{{ url_for('service_schedule', status='overdue') }}" class="kpi kpi-link">
-        <div class="kpi-label">Equipment Service Overdue <span class="kpi-icon" aria-hidden="true">&#128276;</span>
-        </div>
+        <div class="kpi-label">Equipment Service Overdue</div>
         <div class="kpi-value danger">{{ service_overdue }}</div>
         <span class="kpi-action" aria-hidden="true">Review overdue &#8599;</span>
     </a>
 </div>
-<p class="page-sub"><a href="{{ url_for('service_schedule') }}">View full equipment service schedule &#8594;</a></p>
 
 <!-- Sections -->
 <h2 class="section-title">Sections</h2>
-<div class="tiles">
+<div class="tiles dashboard-section-tiles">
     {% for c in categories %}
     <a href="{{ url_for('section', category=c) }}" class="tile">
-        <div class="tile-label">{{ c }}</div>
-        <div class="tile-value">{{ cat_counts[c] }}</div>
+        <span class="dashboard-section-copy"><span class="tile-label">{{ c }}</span>
+            <div class="tile-value">{{ cat_counts[c] }}</div>
+        </span>
     </a>
     {% endfor %}
 </div>

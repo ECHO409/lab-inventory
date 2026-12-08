@@ -1,0 +1,67 @@
+{% extends "base.html" %}
+{% block title %}Reorder Review — Lab Inventory{% endblock %}
+{% block breadcrumb %}
+<span class="sep">/</span><a href="{{ url_for('index') }}">Dashboard</a>
+<span class="sep">/</span><span>Reorder Review</span>
+{% endblock %}
+{% block content %}
+<div class="page-header">
+    <div>
+        <h1 class="page-title">Reorder Review</h1>
+        <div class="page-sub">Active items at or below their configured stock thresholds.</div>
+    </div>
+</div>
+
+<div class="tabs">
+    <span class="tab active">Needs review<span class="count">{{ page_obj.total }}</span></span>
+    <span class="tab">Critical<span class="count">{{ counts.critical }}</span></span>
+    <span class="tab">Reorder<span class="count">{{ counts.reorder }}</span></span>
+</div>
+
+<div class="table-wrap">
+    {% if page_obj.items %}
+    <table class="data">
+        <thead>
+            <tr>
+                <th>ID</th>
+                <th>Item</th>
+                <th>Category</th>
+                <th>Area</th>
+                <th>On hand</th>
+                <th>Minimum</th>
+                <th>Reorder level</th>
+                <th>Status</th>
+            </tr>
+        </thead>
+        <tbody>
+            {% for item in page_obj.items %}
+            <tr>
+                <td class="mono">{{ item.inventory_id }}</td>
+                <td><a class="link" href="{{ url_for('item_detail', item_id=item.id) }}">{{ item.name }}</a></td>
+                <td>{{ item.category }}</td>
+                <td>{{ item.area.name if item.area else '—' }}</td>
+                <td>{{ item.current_qty|quantity }} {{ item.unit }}</td>
+                <td>{{ item.min_level|quantity }}</td>
+                <td>{{ item.reorder_level|quantity }}</td>
+                <td><span
+                        class="pill {% if item.stock_status == 'CRITICAL' %}pill-crit{% else %}pill-reorder{% endif %}">{{
+                        item.stock_status }}</span></td>
+            </tr>
+            {% endfor %}
+        </tbody>
+    </table>
+    {% else %}
+    <div class="empty">No active items currently need reorder review in this lab.</div>
+    {% endif %}
+</div>
+
+{% if page_obj.pages > 1 %}
+<div style="display:flex;align-items:center;justify-content:space-between;padding:16px 4px;">
+    {% if page_obj.has_prev %}<a class="btn btn-secondary"
+        href="{{ url_for('stock_review', page=page_obj.prev_num) }}">Previous</a>{% else %}<span></span>{% endif %}
+    <span class="text-sm">Page {{ page_obj.page }} of {{ page_obj.pages }} · {{ page_obj.total }} items</span>
+    {% if page_obj.has_next %}<a class="btn btn-secondary"
+        href="{{ url_for('stock_review', page=page_obj.next_num) }}">Next</a>{% else %}<span></span>{% endif %}
+</div>
+{% endif %}
+{% endblock %}

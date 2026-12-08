@@ -525,6 +525,26 @@ def register_routes(app):
             counts=counts, today=today,
         )
 
+    @app.route("/stock-review")
+    @login_required
+    def stock_review():
+        lab_id = get_current_lab().id
+        query = Item.query.filter(
+            Item.lab_id == lab_id,
+            Item.is_archived.is_(False),
+            Item.stock_status.in_(("CRITICAL", "REORDER")),
+        )
+        page_obj = query.order_by(Item.category, Item.name).paginate(
+            page=max(request.args.get("page", 1, type=int), 1),
+            per_page=50,
+            error_out=False,
+        )
+        counts = {
+            "critical": query.filter(Item.stock_status == "CRITICAL").count(),
+            "reorder": query.filter(Item.stock_status == "REORDER").count(),
+        }
+        return render_template("stock_review.html", page_obj=page_obj, counts=counts)
+
     @app.route("/service-schedule")
     @login_required
     def service_schedule():
