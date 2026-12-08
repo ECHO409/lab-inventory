@@ -151,6 +151,16 @@ def sync_inventory_sds_links(app):
             "brief": "Hazards: Highly flammable liquid and vapor; serious eye irritation; vapors may form explosive mixtures and travel to an ignition source.\nPPE: Safety goggles/face protection and protective gloves/clothing; use with adequate ventilation or a fume hood and explosion-proof equipment.\nStorage: Keep containers tightly closed in a dry, cool, well-ventilated flammables area away from heat, sparks and open flames.\nFirst aid: Eyes—rinse with plenty of water for at least 15 minutes and get medical attention. Skin—wash with water and remove contaminated clothing. Inhalation—move to fresh air. Ingestion—rinse mouth and drink water; seek medical advice.\nSpill/fire: Remove all ignition sources, ventilate, use spark-proof tools, and soak up with inert absorbent in a closed container. Use water spray, CO2, dry chemical or alcohol-resistant foam; never use a solid water stream.",
             "revision": date(2020, 12, 17),
         },
+        "hydrochloric acid": None,
+        "hydrogen peroxide": None,
+        "formalin": {
+            "brief": "Hazards: 37% formaldehyde solution is toxic, corrosive and a known carcinogen/sensitizer; harmful by inhalation, ingestion or skin contact.\nPPE: Formaldehyde-compatible gloves, splash goggles/face protection, lab coat or apron and respiratory protection if ventilation is inadequate.\nStorage: Keep locked and tightly closed in a cool, well-ventilated flammables area away from heat, oxidizers, acids, metals and ignition sources.\nFirst aid: Inhalation—move to fresh air and seek immediate medical help. Eyes—rinse for several minutes and remove contact lenses. Skin—remove contaminated clothing and wash thoroughly. Ingestion—call poison control/physician immediately and do not induce vomiting.\nSpill/fire: Shut off ignition sources, isolate and ventilate, wear full PPE, and absorb with inert material for sealed disposal. Use dry chemical, CO2 or appropriate foam.",
+            "revision": date(2015, 10, 29),
+        },
+        "chloroform": {
+            "brief": "Hazards: Harmful if swallowed; toxic if inhaled; causes skin and eye irritation; suspected carcinogen and reproductive toxin; repeated exposure may damage organs.\nPPE: Chemical-resistant gloves, splash goggles/face protection and protective clothing; use only with adequate ventilation or a certified fume hood and respiratory protection if required.\nStorage: Store tightly closed in a cool, dry, well-ventilated area away from heat and incompatible materials.\nFirst aid: Inhalation—move to fresh air, keep warm and rest, and call a physician. Skin—wash immediately with water and seek help if irritation persists. Eyes—rinse with plenty of water and seek advice. Ingestion—rinse mouth, do not induce vomiting, and call a physician immediately.\nSpill/fire: Evacuate and ventilate, wear personal protection, and absorb with inert material into tightly closed containers. Use water spray, foam, CO2 or dry powder; fire may produce phosgene and hydrogen chloride.",
+            "revision": date(2018, 9, 10),
+        },
     }
 
     for item in items:
@@ -159,7 +169,15 @@ def sync_inventory_sds_links(app):
         normalized = " ".join(str(item.name or "").lower().replace("~", " ").split())
         sheet_key = next((key for key in reviewed_sheets if key in normalized), None)
         if sheet_key:
-            pdf_names = {"methanol": "Methanol.pdf", "acetone": "Acetone AR.pdf", "ethanol": "Ethanol.pdf"}
+            pdf_names = {
+                "methanol": "Methanol.pdf",
+                "acetone": "Acetone AR.pdf",
+                "ethanol": "Ethanol.pdf",
+                "hydrochloric acid": "Hydrochloric Acid.pdf",
+                "hydrogen peroxide": "Hydrogen Peroxide.pdf",
+                "formalin": "Formalin.pdf",
+                "chloroform": "Chloroform.pdf",
+            }
             pdf_path = folder / pdf_names[sheet_key]
             sheet = reviewed_sheets[sheet_key]
             if pdf_path.exists() and not item.sds_file_data:
