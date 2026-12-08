@@ -2150,3 +2150,42 @@ canvas {
   max-width: 560px;
   margin: 0 auto 18px;
 }
+
+/* Reviewed SDS brief */
+.sds-brief-card {
+  margin-bottom: 16px;
+}
+
+.sds-brief-heading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin-bottom: 10px;
+}
+
+.sds-brief-heading h2 {
+  margin: 0;
+  font-size: 18px;
+}
+
+.sds-review-status {
+  padding: 4px 9px;
+  border-radius: 999px;
+  border: 1px solid #fde68a;
+  background: #fffbeb;
+  color: #92400e;
+  font-size: 11px;
+  font-weight: 800;
+}
+
+.sds-review-status.reviewed {
+  border-color: #a7f3d0;
+  background: #ecfdf5;
+  color: #047857;
+}
+
+.sds-brief-copy {
+  color: #334155;
+  line-height: 1.65;
+}

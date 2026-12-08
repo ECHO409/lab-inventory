@@ -27,6 +27,8 @@ class ItemForm(FlaskForm):
     sds_url = URLField("SDS document URL", validators=[Optional(), URL(), Length(max=500)])
     sds_file = FileField("Upload SDS PDF", validators=[Optional(), FileAllowed(["pdf"], "Upload a PDF file.")])
     sds_revision_date = DateField("SDS revision date", validators=[Optional()])
+    sds_brief = TextAreaField("Reviewed safety brief", validators=[Optional(), Length(max=4000)])
+    sds_reviewed = BooleanField("SDS brief reviewed")
     lot_serial = StringField("Lot / Serial", validators=[Optional(), Length(max=120)])
     opening_qty = FloatField("Opening Qty", default=0.0)
     current_qty = FloatField("Current Qty", validators=[Optional(), NumberRange(min=0)])

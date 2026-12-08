@@ -124,6 +124,8 @@ class Item(db.Model):
     sds_file_name = db.Column(db.String(255))
     sds_file_data = db.Column(LargeBinary)
     sds_revision_date = db.Column(db.Date)
+    sds_brief = db.Column(db.Text)
+    sds_reviewed = db.Column(db.Boolean, default=False, nullable=False)
     lot_serial = db.Column(db.String(120))
     opening_qty = db.Column(db.Float, default=0.0, nullable=False)
     unit = db.Column(db.String(20), default="each", nullable=False)

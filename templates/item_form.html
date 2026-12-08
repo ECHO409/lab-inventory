@@ -63,6 +63,14 @@
             <div class="field-help">Enter the revision or issue date printed on the SDS.</div>
             {% for error in form.sds_revision_date.errors %}<div class="field-help">{{ error }}</div>{% endfor %}
         </div>
+        <div class="field">
+            <label>{{ form.sds_brief.label.text }}</label>
+            {{ form.sds_brief(rows=7, placeholder="Hazards: ...\nPPE: ...\nStorage: ...\nFirst aid: ...\nSpill response:
+            ...") }}
+            <div class="field-help">Write a short brief from the reviewed official SDS. Keep the full SDS attached as
+                the controlling document.</div>
+        </div>
+        <label class="remember-option">{{ form.sds_reviewed() }} <span>Mark this safety brief as reviewed</span></label>
         {% endif %}
         <div class="field">
             <label>{{ form.lot_serial.label.text }}</label>

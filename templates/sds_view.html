@@ -13,6 +13,17 @@
     {% elif item.sds_url %}<a class="btn btn-secondary" href="{{ item.sds_url }}" target="_blank"
         rel="noopener noreferrer">Open original SDS</a>{% endif %}
 </div>
+{% if item.sds_brief %}
+<div class="card card-pad sds-brief-card">
+    <div class="sds-brief-heading">
+        <h2>Reviewed safety brief</h2>
+        <span class="sds-review-status {% if item.sds_reviewed %}reviewed{% else %}draft{% endif %}">
+            {{ 'Reviewed' if item.sds_reviewed else 'Draft — review required' }}
+        </span>
+    </div>
+    <div class="sds-brief-copy">{{ item.sds_brief|replace('\n', '<br>'|safe) }}</div>
+</div>
+{% endif %}
 {% if item.sds_file_data %}
 <div class="card" style="overflow:hidden;">
     <iframe src="{{ url_for('sds_document', item_id=item.id) }}" title="Safety Data Sheet for {{ item.name }}"

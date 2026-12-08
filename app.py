@@ -99,6 +99,10 @@ def create_app(config_overrides=None):
                 connection.execute(db.text(f"ALTER TABLE items ADD COLUMN sds_file_data {binary_type}"))
             if "sds_revision_date" not in existing_columns:
                 connection.execute(db.text("ALTER TABLE items ADD COLUMN sds_revision_date DATE"))
+            if "sds_brief" not in existing_columns:
+                connection.execute(db.text("ALTER TABLE items ADD COLUMN sds_brief TEXT"))
+            if "sds_reviewed" not in existing_columns:
+                connection.execute(db.text("ALTER TABLE items ADD COLUMN sds_reviewed BOOLEAN DEFAULT 0 NOT NULL"))
         bootstrap_admin(app)
         bootstrap_labs(app)
         bootstrap_areas(app)
@@ -109,17 +113,46 @@ def create_app(config_overrides=None):
 
 def sync_inventory_sds_links(app):
     from sds_links import find_sds_url
+    from pathlib import Path
+    from datetime import date
 
     updated = 0
     items = Item.query.filter(Item.category.in_(["Reagent", "Chemical"]), Item.is_archived.is_(False)).all()
+    folder = Path(app.root_path) / "sds_downloads"
+
+    reviewed_sheets = {
+        "methanol": {
+            "brief": "Hazards: Highly flammable; toxic by swallowing, skin contact or inhalation; may cause damage to organs.\nPPE: Chemical-resistant gloves, splash goggles/face protection, protective clothing; use in a ventilated area or fume hood.\nStorage: Keep tightly closed in a cool, well-ventilated, fire-rated area away from ignition sources and oxidizers.\nFirst aid: Skin/eyes—remove contaminated clothing and rinse with plenty of water. Inhalation—move to fresh air and seek medical help. Swallowing—call poison control or physician immediately; do not induce vomiting.\nSpill/fire: Eliminate ignition sources, ventilate, absorb with inert material, and prevent entry to drains. Use dry chemical, CO2 or alcohol-resistant foam for fire.",
+            "revision": date(2017, 12, 29),
+        },
+        "acetone": {
+            "brief": "Hazards: Highly flammable; serious eye irritation; may cause drowsiness or dizziness. Vapors may spread and form explosive mixtures with air.\nPPE: Safety glasses/goggles, chemical-resistant gloves, protective clothing; use with good ventilation or a fume hood.\nStorage: Keep container tightly closed in a dry, cool, well-ventilated area away from heat, sparks and open flames.\nFirst aid: Inhalation—move to fresh air. Eyes—rinse with water for several minutes and seek care. Skin—remove contaminated clothing and rinse/shower. Swallowing—rinse mouth and seek medical advice.\nSpill/fire: Remove ignition sources, ventilate, prevent entry to drains, absorb with inert material, and dispose safely. Use CO2, foam or dry powder for fire.",
+            "revision": date(2025, 3, 1),
+        },
+    }
+
     for item in items:
-        fisher_url = find_sds_url(item.name)
-        if item.sds_url != fisher_url:
-            item.sds_url = fisher_url
+        fallback_url = find_sds_url(item.name)
+        if fallback_url and item.sds_url != fallback_url:
+            item.sds_url = fallback_url
             updated += 1
+
+        normalized = " ".join(str(item.name or "").lower().replace("~", " ").split())
+        sheet_key = next((key for key in reviewed_sheets if key in normalized), None)
+        if sheet_key:
+            pdf_path = folder / ("Methanol.pdf" if sheet_key == "methanol" else "Acetone AR.pdf")
+            sheet = reviewed_sheets[sheet_key]
+            if pdf_path.exists() and not item.sds_file_data:
+                item.sds_file_name = pdf_path.name
+                item.sds_file_data = pdf_path.read_bytes()
+            item.sds_brief = sheet["brief"]
+            item.sds_reviewed = True
+            item.sds_revision_date = sheet["revision"]
+            updated += 1
+
     db.session.commit()
     if updated:
-        app.logger.info("Added SDS links to %s reagent/chemical items.", updated)
+        app.logger.info("Synced reviewed SDS briefs and PDFs for %s inventory updates.", updated)
 
 
 def bootstrap_admin(app):
@@ -219,7 +252,7 @@ def next_inventory_id(category, lab_id):
 
 def item_snapshot(item):
     fields = (
-        "inventory_id", "name", "category", "area_id", "manufacturer", "sds_url", "sds_file_name", "sds_revision_date",
+        "inventory_id", "name", "category", "area_id", "manufacturer", "sds_url", "sds_file_name", "sds_revision_date", "sds_brief", "sds_reviewed",
         "lot_serial", "opening_qty", "unit", "location", "received_date",
         "expiry_date", "min_level", "reorder_level", "critical",
         "condition_status", "service_due", "unit_value", "responsible", "notes",
@@ -576,6 +609,8 @@ def register_routes(app):
             item.manufacturer = form.manufacturer.data
             item.sds_url = form.sds_url.data or None
             item.sds_revision_date = form.sds_revision_date.data
+            item.sds_brief = form.sds_brief.data.strip() if form.sds_brief.data else None
+            item.sds_reviewed = bool(form.sds_reviewed.data)
             uploaded_sds = form.sds_file.data
             if uploaded_sds:
                 pdf_data = uploaded_sds.read()
@@ -655,6 +690,8 @@ def register_routes(app):
             item.manufacturer = form.manufacturer.data
             item.sds_url = form.sds_url.data or None
             item.sds_revision_date = form.sds_revision_date.data
+            item.sds_brief = form.sds_brief.data.strip() if form.sds_brief.data else None
+            item.sds_reviewed = bool(form.sds_reviewed.data)
             uploaded_sds = form.sds_file.data
             if uploaded_sds:
                 pdf_data = uploaded_sds.read()
