@@ -2185,7 +2185,56 @@ canvas {
   color: #047857;
 }
 
-.sds-brief-copy {
+.sds-brief-table {
+  border-top: 1px solid #dde3ea;
+}
+
+.sds-brief-row {
+  display: grid;
+  grid-template-columns: 140px minmax(0, 1fr);
+  align-items: start;
+  gap: 18px;
+  padding: 12px 8px;
+  border-bottom: 1px solid #dde3ea;
   color: #334155;
-  line-height: 1.65;
+}
+
+.sds-brief-label {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  color: #1e293b;
+  font-weight: 750;
+  line-height: 1.35;
+}
+
+.sds-brief-label span {
+  width: 18px;
+  display: inline-grid;
+  place-items: center;
+  color: #64748b;
+  font-size: 16px;
+}
+
+.sds-brief-value {
+  min-width: 0;
+  line-height: 1.55;
+}
+
+.sds-first-aid-row .sds-brief-value {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 20px;
+}
+
+@media (max-width: 700px) {
+
+  .sds-brief-row,
+  .sds-first-aid-row .sds-brief-value {
+    grid-template-columns: 1fr;
+  }
+
+  .sds-brief-row {
+    gap: 6px;
+  }
 }

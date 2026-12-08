@@ -21,7 +21,31 @@
             {{ 'Reviewed' if item.sds_reviewed else 'Draft — review required' }}
         </span>
     </div>
-    <div class="sds-brief-copy">{{ item.sds_brief|replace('\n', '<br>'|safe) }}</div>
+    {% set brief = item.sds_brief|brief_sections %}
+    <div class="sds-brief-table">
+        {% if brief.Hazards %}<div class="sds-brief-row">
+            <div class="sds-brief-label"><span aria-hidden="true">⚠</span> Hazards</div>
+            <div class="sds-brief-value">{{ brief.Hazards }}</div>
+        </div>{% endif %}
+        {% if brief.PPE %}<div class="sds-brief-row">
+            <div class="sds-brief-label"><span aria-hidden="true">⠿</span> PPE</div>
+            <div class="sds-brief-value">{{ brief.PPE }}</div>
+        </div>{% endif %}
+        {% if brief.Storage %}<div class="sds-brief-row">
+            <div class="sds-brief-label"><span aria-hidden="true">▣</span> Storage</div>
+            <div class="sds-brief-value">{{ brief.Storage }}</div>
+        </div>{% endif %}
+        {% if brief['First aid'] %}<div class="sds-brief-row sds-first-aid-row">
+            <div class="sds-brief-label"><span aria-hidden="true">✚</span> First aid</div>
+            <div class="sds-brief-value">
+                <div>{{ brief['First aid'] }}</div>
+            </div>
+        </div>{% endif %}
+        {% if brief['Spill / Fire'] %}<div class="sds-brief-row">
+            <div class="sds-brief-label"><span aria-hidden="true">♨</span> Spill / Fire</div>
+            <div class="sds-brief-value">{{ brief['Spill / Fire'] }}</div>
+        </div>{% endif %}
+    </div>
 </div>
 {% endif %}
 {% if item.sds_file_data %}

@@ -78,6 +78,24 @@ def create_app(config_overrides=None):
     def format_quantity(value):
         return format(Decimal(str(value or 0)).normalize(), "f")
 
+    @app.template_filter("brief_sections")
+    def format_brief_sections(value):
+        sections = {"Hazards": "", "PPE": "", "Storage": "", "First aid": "", "Spill / Fire": ""}
+        labels = {"hazards": "Hazards", "ppe": "PPE", "storage": "Storage", "first aid": "First aid", "spill/fire": "Spill / Fire", "spill / fire": "Spill / Fire"}
+        current = None
+        for raw_line in str(value or "").replace("\r", "").split("\n"):
+            line = raw_line.strip()
+            if ":" in line:
+                label, text = line.split(":", 1)
+                key = labels.get(label.strip().lower())
+                if key:
+                    current = key
+                    sections[current] = text.strip()
+                    continue
+            if current and line:
+                sections[current] = (sections[current] + " " + line).strip()
+        return sections
+
     register_routes(app)
 
     with app.app_context():
@@ -129,6 +147,10 @@ def sync_inventory_sds_links(app):
             "brief": "Hazards: Highly flammable; serious eye irritation; may cause drowsiness or dizziness. Vapors may spread and form explosive mixtures with air.\nPPE: Safety glasses/goggles, chemical-resistant gloves, protective clothing; use with good ventilation or a fume hood.\nStorage: Keep container tightly closed in a dry, cool, well-ventilated area away from heat, sparks and open flames.\nFirst aid: Inhalation—move to fresh air. Eyes—rinse with water for several minutes and seek care. Skin—remove contaminated clothing and rinse/shower. Swallowing—rinse mouth and seek medical advice.\nSpill/fire: Remove ignition sources, ventilate, prevent entry to drains, absorb with inert material, and dispose safely. Use CO2, foam or dry powder for fire.",
             "revision": date(2025, 3, 1),
         },
+        "ethanol": {
+            "brief": "Hazards: Highly flammable liquid and vapor; serious eye irritation; vapors may form explosive mixtures and travel to an ignition source.\nPPE: Safety goggles/face protection and protective gloves/clothing; use with adequate ventilation or a fume hood and explosion-proof equipment.\nStorage: Keep containers tightly closed in a dry, cool, well-ventilated flammables area away from heat, sparks and open flames.\nFirst aid: Eyes—rinse with plenty of water for at least 15 minutes and get medical attention. Skin—wash with water and remove contaminated clothing. Inhalation—move to fresh air. Ingestion—rinse mouth and drink water; seek medical advice.\nSpill/fire: Remove all ignition sources, ventilate, use spark-proof tools, and soak up with inert absorbent in a closed container. Use water spray, CO2, dry chemical or alcohol-resistant foam; never use a solid water stream.",
+            "revision": date(2020, 12, 17),
+        },
     }
 
     for item in items:
@@ -137,7 +159,8 @@ def sync_inventory_sds_links(app):
         normalized = " ".join(str(item.name or "").lower().replace("~", " ").split())
         sheet_key = next((key for key in reviewed_sheets if key in normalized), None)
         if sheet_key:
-            pdf_path = folder / ("Methanol.pdf" if sheet_key == "methanol" else "Acetone AR.pdf")
+            pdf_names = {"methanol": "Methanol.pdf", "acetone": "Acetone AR.pdf", "ethanol": "Ethanol.pdf"}
+            pdf_path = folder / pdf_names[sheet_key]
             sheet = reviewed_sheets[sheet_key]
             if pdf_path.exists() and not item.sds_file_data:
                 item.sds_file_name = pdf_path.name
