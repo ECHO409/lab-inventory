@@ -39,7 +39,11 @@
                 <article class="lab-card lab-card-{{ card.lab.code }}">
                     <div class="lab-card-topline">
                         <span class="lab-card-icon" aria-hidden="true">{{ card.short_label }}</span>
+                        {% if card.under_development %}
+                        <span class="lab-card-count lab-card-development">Under development</span>
+                        {% else %}
                         <span class="lab-card-count">{{ card.active_items }} Active items</span>
+                        {% endif %}
                     </div>
                     <h2>{{ card.lab.name }} Inventory</h2>
                     <p class="lab-card-subtitle">{{ card.subtitle }}</p>
@@ -49,19 +53,23 @@
                         <li>{{ detail }}</li>
                         {% endfor %}
                     </ul>
+                    {% if card.under_development %}
+                    <button type="button" class="lab-enter-button" disabled>Inventory coming soon</button>
+                    {% else %}
                     <form method="post" action="{{ url_for('select_lab', lab_id=card.lab.id) }}">
                         <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
                         <button type="submit" class="lab-enter-button">
                             Enter {{ card.lab.name }} <span aria-hidden="true">&#8594;</span>
                         </button>
                     </form>
+                    {% endif %}
                 </article>
                 {% endfor %}
             </div>
 
             <aside class="lab-selection-status" role="status">
                 <span class="lab-status-indicator" aria-hidden="true"></span>
-                <span>System status: All {{ lab_cards|length }} laboratory inventories available</span>
+                <span>Research is available. Diagnostic and Radiology inventories are under development.</span>
             </aside>
         </section>
     </main>

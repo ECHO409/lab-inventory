@@ -41,18 +41,6 @@
             href="{{ url_for('service_schedule', status='due_soon') }}"><i aria-hidden="true">&#9719;</i>{{
             service_due_30 }} Service Due <span aria-hidden="true">&#8594;</span></a>{% endif %}
     </div>
-    {% if expired %}<a class="dashboard-alert-review" href="{{ url_for('expiry_items', status='expired') }}">Review
-        Expired <span aria-hidden="true">&#8594;</span></a>
-    {% elif near_expiry %}<a class="dashboard-alert-review"
-        href="{{ url_for('expiry_items', status='expiring') }}">Review Near Expiry <span
-            aria-hidden="true">&#8594;</span></a>
-    {% elif archived_count %}<a class="dashboard-alert-review" href="{{ url_for('archived') }}">View Archive <span
-            aria-hidden="true">&#8594;</span></a>
-    {% elif service_overdue %}<a class="dashboard-alert-review"
-        href="{{ url_for('service_schedule', status='overdue') }}">Review Service <span
-            aria-hidden="true">&#8594;</span></a>
-    {% else %}<a class="dashboard-alert-review" href="{{ url_for('service_schedule', status='due_soon') }}">View
-        Schedule <span aria-hidden="true">&#8594;</span></a>{% endif %}
 </section>
 {% endif %}
 
