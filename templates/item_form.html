@@ -51,7 +51,10 @@
         <div class="field">
             <label>{{ form.sds_file.label.text }}</label>
             {{ form.sds_file(accept="application/pdf,.pdf") }}
-            <div class="field-help">PDF only, up to 10 MB. {% if item and item.sds_file_name %}Current file: {{ item.sds_file_name }}. Choose another PDF to replace it.{% else %}Upload the SDS PDF so staff can view it in the app.{% endif %}</div>
+            <div class="field-help">Preferred method: download the official Fisher Scientific SDS PDF, then upload it
+                here. PDF only, up to 10 MB. Fisher's catalog may block external embedding. {% if item and
+                item.sds_file_name %}Current file: {{ item.sds_file_name }}. Choose another PDF to replace it.{% endif
+                %}</div>
             {% for error in form.sds_file.errors %}<div class="field-help">{{ error }}</div>{% endfor %}
         </div>
         <div class="field">
