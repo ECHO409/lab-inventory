@@ -3037,7 +3037,7 @@ body.equipment-section-page .main {
 body.equipment-item-page .main {
   background:
     linear-gradient(rgba(247, 248, 250, .24), rgba(247, 248, 250, .32)),
-    url('/static/images/backgrounds/equipment-detail-enhanced.jpg') center 38% / cover no-repeat;
+    url('/static/images/backgrounds/equipment-detail-enhanced.png') center 38% / cover no-repeat;
   background-attachment: fixed;
 }
 
