@@ -2867,7 +2867,16 @@ canvas {
   border-radius: 50%;
   background: #fff0d0;
   color: #a76b1c;
-  font-size: 20px;
+}
+
+.dashboard-alerts-symbol svg {
+  width: 21px;
+  height: 21px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2;
+  stroke-linecap: round;
+  stroke-linejoin: round;
 }
 
 .dashboard-alerts-heading strong,
@@ -2917,6 +2926,17 @@ canvas {
   height: 9px;
   border-radius: 50%;
   background: currentColor;
+}
+
+.dashboard-alert-chip-icon {
+  width: 16px;
+  height: 16px;
+  flex: 0 0 16px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.8;
+  stroke-linecap: round;
+  stroke-linejoin: round;
 }
 
 .dashboard-alert-chip-danger {
@@ -3142,6 +3162,39 @@ body.equipment-item-page .item-panel {
   content: "!";
 }
 
+.dashboard-kpi-total .kpi-label::before,
+.dashboard-kpi-expiry .kpi-label::before,
+.dashboard-kpi-service-due .kpi-label::before,
+.dashboard-kpi-service-overdue .kpi-label::before {
+  content: "";
+  background-repeat: no-repeat;
+  background-position: center;
+  background-size: 16px 16px;
+}
+
+.dashboard-kpi-total .kpi-label::before {
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%234050e8' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M4 5h16v5H4zM4 14h16v5H4z'/%3E%3C/svg%3E");
+}
+
+.dashboard-kpi-expiry .kpi-label::before,
+.dashboard-kpi-service-due .kpi-label::before {
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23a86d05' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Ccircle cx='12' cy='12' r='9'/%3E%3Cpath d='M12 7v5l3 2'/%3E%3C/svg%3E");
+}
+
+.dashboard-kpi-service-overdue .kpi-label::before {
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23b62f35' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M12 3 2.8 20h18.4L12 3Z'/%3E%3Cpath d='M12 9v5m0 3h.01'/%3E%3C/svg%3E");
+}
+
+.dashboard-kpi-icon svg {
+  width: 16px;
+  height: 16px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
 .dashboard-kpis-primary .kpi-label,
 .dashboard-kpis-secondary .kpi-label {
   color: #3e4b59;
@@ -3261,12 +3314,30 @@ body.equipment-item-page .item-panel {
   justify-content: space-between;
   padding: 13px 15px;
   border-radius: 8px;
+  border-top: 4px solid #4655f5;
+  background: rgba(255, 255, 255, .97);
   box-shadow: 0 1px 3px rgba(28, 43, 58, .05);
 }
 
+.dashboard-section-tiles .tile:nth-child(5n + 2) {
+  border-top-color: #149bb3;
+}
+
+.dashboard-section-tiles .tile:nth-child(5n + 3) {
+  border-top-color: #6254e8;
+}
+
+.dashboard-section-tiles .tile:nth-child(5n + 4) {
+  border-top-color: #e9a11b;
+}
+
+.dashboard-section-tiles .tile:nth-child(5n + 5) {
+  border-top-color: #14966f;
+}
+
 .dashboard-section-tiles .tile:hover {
-  border-color: #34847e;
   transform: translateY(-1px);
+  box-shadow: 0 5px 14px rgba(28, 43, 58, .12);
 }
 
 .dashboard-section-copy {
@@ -3279,14 +3350,17 @@ body.equipment-item-page .item-panel {
 }
 
 .dashboard-section-tiles .tile-label {
-  color: #384453;
-  font-size: 12px;
+  color: #172b44;
+  font-size: 13px;
+  font-weight: 750;
+  letter-spacing: -.01em;
 }
 
 .dashboard-section-tiles .tile-value {
   margin-top: 0;
-  font-size: 20px;
-  font-weight: 700;
+  color: #233d5a;
+  font-size: 22px;
+  font-weight: 800;
 }
 
 @media (max-width: 1050px) {

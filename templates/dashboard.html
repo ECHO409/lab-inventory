@@ -22,7 +22,7 @@
 {% if has_alerts %}
 <section class="dashboard-alerts" aria-label="Inventory alerts">
     <div class="dashboard-alerts-heading">
-        <span class="dashboard-alerts-symbol" aria-hidden="true">&#9888;</span>
+        <span class="dashboard-alerts-symbol" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M12 3 2.8 20h18.4L12 3Z"></path><path d="M12 9v5m0 3h.01"></path></svg></span>
         <span><strong>Action Needed</strong><small>System Alerts</small></span>
     </div>
     <div class="dashboard-alerts-list">
@@ -30,16 +30,16 @@
             href="{{ url_for('expiry_items', status='expired') }}"><i></i>{{ expired }} Expired Item <span
                 aria-hidden="true">&#8594;</span></a>{% endif %}
         {% if archived_count %}<a class="dashboard-alert-chip dashboard-alert-chip-danger"
-            href="{{ url_for('archived') }}"><i aria-hidden="true">&#9635;</i>{{ archived_count }} Items in Archive
+            href="{{ url_for('archived') }}"><svg class="dashboard-alert-chip-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16v13H4zM3 4h18v3H3zM9 11h6"></path></svg>{{ archived_count }} Items in Archive
             <span aria-hidden="true">&#8594;</span></a>{% endif %}
-        {% if service_overdue %}<a class="dashboard-alert-chip dashboard-alert-chip-green"
-            href="{{ url_for('service_schedule', status='overdue') }}"><i aria-hidden="true">&#10003;</i>{{
+        {% if service_overdue %}<a class="dashboard-alert-chip dashboard-alert-chip-danger"
+            href="{{ url_for('service_schedule', status='overdue') }}"><svg class="dashboard-alert-chip-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3 2.8 20h18.4L12 3Z"></path><path d="M12 9v5m0 3h.01"></path></svg>{{
             service_overdue }} Service Overdue <span aria-hidden="true">&#8594;</span></a>{% endif %}
         {% if near_expiry %}<a class="dashboard-alert-chip dashboard-alert-chip-amber"
             href="{{ url_for('expiry_items', status='expiring') }}"><i></i>{{ near_expiry }} Near Expiry <span
                 aria-hidden="true">&#8594;</span></a>{% endif %}
         {% if service_due_30 %}<a class="dashboard-alert-chip dashboard-alert-chip-amber"
-            href="{{ url_for('service_schedule', status='due_soon') }}"><i aria-hidden="true">&#9719;</i>{{
+            href="{{ url_for('service_schedule', status='due_soon') }}"><svg class="dashboard-alert-chip-icon" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"></circle><path d="M12 7v5l3 2"></path></svg>{{
             service_due_30 }} Service Due <span aria-hidden="true">&#8594;</span></a>{% endif %}
     </div>
 </section>
@@ -57,13 +57,13 @@
         <span class="kpi-action" aria-hidden="true">View items &#8599;</span>
     </a>
     <a href="{{ url_for('expiry_items', status='expired') }}" class="kpi kpi-link kpi-danger dashboard-kpi-expired">
-        <div class="kpi-label"><span><i class="dashboard-kpi-icon dashboard-icon-red">&#9888;</i>Expired</span>{% if expired %}<span
+        <div class="kpi-label"><span><span class="dashboard-kpi-icon dashboard-icon-red" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M12 3 2.8 20h18.4L12 3Z"></path><path d="M12 9v5m0 3h.01"></path></svg></span>Expired</span>{% if expired %}<span
                 class="kpi-badge kpi-badge-danger">Action Required</span>{% endif %}</div>
         <div class="kpi-value danger">{{ expired }}</div>
         <span class="kpi-action" aria-hidden="true">Review expired &#8599;</span>
     </a>
     <div class="kpi dashboard-kpi-archive kpi-danger">
-        <div class="kpi-label"><span><i class="dashboard-kpi-icon dashboard-icon-red">&#9635;</i>Archived (Out of Stock)</span></div>
+        <div class="kpi-label"><span><span class="dashboard-kpi-icon dashboard-icon-red" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M4 7h16v13H4zM3 4h18v3H3zM9 11h6"></path></svg></span>Archived (Out of Stock)</span></div>
         <div class="kpi-value danger">{{ archived_count }}</div>
         <div class="kpi-button-row">
             <a class="kpi-button kpi-button-secondary" href="{{ url_for('archived') }}">View archive</a>
@@ -75,7 +75,7 @@
 
 <div class="kpi-grid dashboard-kpis-secondary">
     <div class="kpi dashboard-kpi-ok">
-        <div class="kpi-label"><span><i class="dashboard-kpi-icon dashboard-icon-green">&#10003;</i>Items OK</span>
+        <div class="kpi-label"><span><span class="dashboard-kpi-icon dashboard-icon-green" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="m5 12 4 4L19 6"></path></svg></span>Items OK</span>
         </div>
         <div class="kpi-value">{{ ok }}</div>
         <span class="kpi-status kpi-status-green"><i></i>{{ ok }} Items OK</span>
