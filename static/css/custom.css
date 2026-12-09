@@ -3009,14 +3009,13 @@ body.equipment-section-page .main {
 
 body.equipment-item-page .main {
   background:
-    linear-gradient(rgba(247, 248, 250, .62), rgba(247, 248, 250, .70)),
-    url('/static/images/backgrounds/equipment-detail-enhanced.jpg') center center / cover no-repeat;
+    linear-gradient(rgba(247, 248, 250, .24), rgba(247, 248, 250, .32)),
+    url('/static/images/backgrounds/equipment-detail-enhanced.jpg') center 38% / cover no-repeat;
   background-attachment: fixed;
 }
 
 body.equipment-item-page .item-panel {
-  background-color: rgba(255, 255, 255, .88);
-  backdrop-filter: blur(2px);
+  background-color: rgba(255, 255, 255, .78);
 }
 
 .dashboard-kpis-primary .kpi,
