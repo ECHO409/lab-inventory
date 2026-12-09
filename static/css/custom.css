@@ -3002,20 +3002,20 @@ canvas {
 /* Equipment workspace photography */
 body.equipment-section-page .main {
   background:
-    linear-gradient(rgba(247, 248, 250, .82), rgba(247, 248, 250, .88)),
+    linear-gradient(rgba(247, 248, 250, .52), rgba(247, 248, 250, .62)),
     url('/static/images/backgrounds/equipment-section-enhanced.jpg') center center / cover no-repeat;
   background-attachment: fixed;
 }
 
 body.equipment-item-page .main {
   background:
-    linear-gradient(rgba(247, 248, 250, .87), rgba(247, 248, 250, .91)),
+    linear-gradient(rgba(247, 248, 250, .62), rgba(247, 248, 250, .70)),
     url('/static/images/backgrounds/equipment-detail-enhanced.jpg') center center / cover no-repeat;
   background-attachment: fixed;
 }
 
 body.equipment-item-page .item-panel {
-  background-color: rgba(255, 255, 255, .94);
+  background-color: rgba(255, 255, 255, .88);
   backdrop-filter: blur(2px);
 }
 
