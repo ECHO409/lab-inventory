@@ -4,7 +4,7 @@ from decimal import Decimal
 from io import BytesIO
 from flask import (Flask, render_template, redirect, url_for, flash,
                    request, abort, send_file, session)
-from flask_login import LoginManager, login_required, current_user
+from flask_login import LoginManager, login_required, current_user, logout_user
 from flask_wtf.csrf import CSRFProtect
 from flask_limiter import Limiter
 from flask_limiter.util import get_remote_address
@@ -61,10 +61,26 @@ def create_app(config_overrides=None):
 
     @app.before_request
     def require_lab_selection():
-        if not current_user.is_authenticated or current_user.role != "admin":
+        if not current_user.is_authenticated:
             return None
-        allowed = {"lab_selection", "select_lab", "auth.login", "auth.logout", "health", "static"}
+
+        allowed = {"auth.login", "auth.logout", "health", "static"}
         if request.endpoint in allowed:
+            return None
+
+        if current_user.role not in {"admin", "technician"}:
+            available_labs = [
+                lab for lab in current_user.labs
+                if lab.is_active and lab.code not in {"diagnostic", "radiology"}
+            ]
+            if available_labs:
+                return None
+            logout_user()
+            session.pop("lab_id", None)
+            flash("Your account has no available laboratory yet. Please sign in or contact an administrator.", "warning")
+            return redirect(url_for("auth.login"))
+
+        if request.endpoint == "lab_selection":
             return None
         if not session.get("lab_id"):
             return redirect(url_for("lab_selection"))
@@ -243,7 +259,7 @@ LAB_SELECTION_INFO = {
         "purpose": "For experimental work, academic projects, and discovery research.",
         "details": [
             "Manage research reagents, cell lines, and novel compounds",
-            "Track grant-funded equipment, chemical lots, and freezer stock",
+            "Track equipment, chemical lots, and freezer stock",
             "Monitor protocol-specific supplies and expiry dates",
             "Keep safety data sheets and stock movements traceable",
         ],
@@ -375,7 +391,7 @@ def register_routes(app):
     def accessible_labs():
         if Lab.query.count() == 0:
             bootstrap_labs(app)
-        if current_user.role == "admin":
+        if current_user.role in {"admin", "technician"}:
             return Lab.query.filter_by(is_active=True).order_by(Lab.sort_order, Lab.name).all()
         return [lab for lab in current_user.labs if lab.is_active]
 
@@ -404,7 +420,7 @@ def register_routes(app):
     @login_required
     def select_lab(lab_id):
         lab = Lab.query.filter_by(id=lab_id, is_active=True).first_or_404()
-        if current_user.role != "admin" and lab not in current_user.labs:
+        if current_user.role not in {"admin", "technician"} and lab not in current_user.labs:
             abort(403)
         if lab.code in {"diagnostic", "radiology"}:
             flash(f"{lab.name} is under development and is not available yet.", "warning")
@@ -1140,7 +1156,7 @@ def register_routes(app):
     @app.route("/lab-selection")
     @login_required
     def lab_selection():
-        if current_user.role != "admin":
+        if current_user.role not in {"admin", "technician"}:
             return redirect(url_for("index"))
 
         labs = accessible_labs()

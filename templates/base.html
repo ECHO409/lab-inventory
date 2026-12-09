@@ -87,7 +87,7 @@
                     {% block breadcrumb %}{% endblock %}
                 </div>
                 <div class="topbar-spacer"></div>
-                {% if current_user.role == 'admin' and LABS|length > 1 %}
+                {% if current_user.role in ('admin', 'technician') and LABS|length > 1 %}
                 <form class="topbar-lab-switch" method="post" action="{{ url_for('select_lab', lab_id=CURRENT_LAB.id) }}">
                     <label for="topbar-lab-select">Lab</label>
                     <select id="topbar-lab-select" aria-label="Switch laboratory"
