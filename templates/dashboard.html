@@ -57,13 +57,13 @@
         <span class="kpi-action" aria-hidden="true">View items &#8599;</span>
     </a>
     <a href="{{ url_for('expiry_items', status='expired') }}" class="kpi kpi-link kpi-danger dashboard-kpi-expired">
-        <div class="kpi-label"><span><i class="dashboard-kpi-icon">&#9888;</i>Expired</span>{% if expired %}<span
+        <div class="kpi-label"><span><i class="dashboard-kpi-icon dashboard-icon-red">&#9888;</i>Expired</span>{% if expired %}<span
                 class="kpi-badge kpi-badge-danger">Action Required</span>{% endif %}</div>
         <div class="kpi-value danger">{{ expired }}</div>
         <span class="kpi-action" aria-hidden="true">Review expired &#8599;</span>
     </a>
     <div class="kpi dashboard-kpi-archive kpi-danger">
-        <div class="kpi-label"><span><i class="dashboard-kpi-icon">&#9635;</i>Archived (Out of Stock)</span></div>
+        <div class="kpi-label"><span><i class="dashboard-kpi-icon dashboard-icon-red">&#9635;</i>Archived (Out of Stock)</span></div>
         <div class="kpi-value danger">{{ archived_count }}</div>
         <div class="kpi-button-row">
             <a class="kpi-button kpi-button-secondary" href="{{ url_for('archived') }}">View archive</a>
@@ -74,18 +74,18 @@
 </div>
 
 <div class="kpi-grid dashboard-kpis-secondary">
-    <div class="kpi">
+    <div class="kpi dashboard-kpi-ok">
         <div class="kpi-label"><span><i class="dashboard-kpi-icon dashboard-icon-green">&#10003;</i>Items OK</span>
         </div>
         <div class="kpi-value">{{ ok }}</div>
         <span class="kpi-status kpi-status-green"><i></i>{{ ok }} Items OK</span>
     </div>
-    <a href="{{ url_for('service_schedule', status='due_soon') }}" class="kpi kpi-link">
+    <a href="{{ url_for('service_schedule', status='due_soon') }}" class="kpi kpi-link dashboard-kpi-service-due">
         <div class="kpi-label">Equipment Service Due (Next 30 Days)</div>
         <div class="kpi-value warn">{{ service_due_30 }}</div>
         <span class="kpi-action" aria-hidden="true">Open service schedule &#8599;</span>
     </a>
-    <a href="{{ url_for('service_schedule', status='overdue') }}" class="kpi kpi-link">
+    <a href="{{ url_for('service_schedule', status='overdue') }}" class="kpi kpi-link dashboard-kpi-service-overdue">
         <div class="kpi-label">Equipment Service Overdue</div>
         <div class="kpi-value danger">{{ service_overdue }}</div>
         <span class="kpi-action" aria-hidden="true">Review overdue &#8599;</span>

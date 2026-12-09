@@ -3044,20 +3044,102 @@ body.equipment-item-page .item-panel {
   flex-direction: column;
 }
 
+.dashboard-kpis-primary .dashboard-kpi-total {
+  border-top: 4px solid #4655f5;
+}
+
+.dashboard-kpis-primary .dashboard-kpi-expiry,
+.dashboard-kpis-secondary .dashboard-kpi-service-due {
+  border-top: 4px solid #d99a16;
+}
+
+.dashboard-kpis-primary .dashboard-kpi-expired,
+.dashboard-kpis-primary .dashboard-kpi-archive,
+.dashboard-kpis-secondary .dashboard-kpi-service-overdue {
+  border-top-color: #cf3e43;
+}
+
+.dashboard-kpis-secondary .dashboard-kpi-ok {
+  border-top: 4px solid #14966f;
+}
+
 .dashboard-kpi-icon {
-  width: 22px;
-  height: 22px;
+  width: 28px;
+  height: 28px;
   display: inline-grid;
   place-items: center;
-  margin-right: 7px;
-  color: #687889;
-  font-size: 17px;
+  flex: 0 0 28px;
+  margin-right: 8px;
+  border: 1px solid #d7defd;
+  border-radius: 7px;
+  background: #edf0ff;
+  color: #4050e8;
+  font-size: 16px;
   font-style: normal;
-  vertical-align: -2px;
+  font-weight: 800;
+  vertical-align: middle;
 }
 
 .dashboard-icon-green {
-  color: #287653;
+  border-color: #b9e6d6;
+  background: #e6f7f0;
+  color: #087a55;
+}
+
+.dashboard-icon-amber {
+  border-color: #f0d9a4;
+  background: #fff6df;
+  color: #a86d05;
+}
+
+.dashboard-icon-red {
+  border-color: #efc5c6;
+  background: #fff0f0;
+  color: #b62f35;
+}
+
+.dashboard-kpi-total .kpi-label,
+.dashboard-kpi-expiry .kpi-label,
+.dashboard-kpi-service-due .kpi-label,
+.dashboard-kpi-service-overdue .kpi-label {
+  justify-content: flex-start;
+  gap: 8px;
+}
+
+.dashboard-kpi-total .kpi-label::before,
+.dashboard-kpi-expiry .kpi-label::before,
+.dashboard-kpi-service-due .kpi-label::before,
+.dashboard-kpi-service-overdue .kpi-label::before {
+  width: 28px;
+  height: 28px;
+  display: inline-grid;
+  flex: 0 0 28px;
+  place-items: center;
+  border: 1px solid #d7defd;
+  border-radius: 7px;
+  background: #edf0ff;
+  color: #4050e8;
+  font-size: 16px;
+  font-weight: 800;
+}
+
+.dashboard-kpi-total .kpi-label::before {
+  content: "▦";
+}
+
+.dashboard-kpi-expiry .kpi-label::before,
+.dashboard-kpi-service-due .kpi-label::before {
+  border-color: #f0d9a4;
+  background: #fff6df;
+  color: #a86d05;
+  content: "◷";
+}
+
+.dashboard-kpi-service-overdue .kpi-label::before {
+  border-color: #efc5c6;
+  background: #fff0f0;
+  color: #b62f35;
+  content: "!";
 }
 
 .dashboard-kpis-primary .kpi-label,
