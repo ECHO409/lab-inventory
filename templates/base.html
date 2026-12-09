@@ -8,7 +8,7 @@
     <link rel="stylesheet" href="{{ url_for('static', filename='css/custom.css') }}">
 </head>
 
-<body>
+<body class="{% block body_class %}{% endblock %}">
 
     {% if current_user.is_authenticated %}
     <!-- Overlay to close sidebar on mobile -->

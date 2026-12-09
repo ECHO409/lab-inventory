@@ -1,4 +1,5 @@
 {% extends "base.html" %}
+{% block body_class %}{% if category == 'Equipment' %}equipment-section-page{% endif %}{% endblock %}
 {% block title %}{{ category }} — Lab Inventory{% endblock %}
 
 {% block breadcrumb %}

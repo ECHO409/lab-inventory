@@ -2999,6 +2999,26 @@ canvas {
   color: var(--ink);
 }
 
+/* Equipment workspace photography */
+body.equipment-section-page .main {
+  background:
+    linear-gradient(rgba(247, 248, 250, .82), rgba(247, 248, 250, .88)),
+    url('/static/images/backgrounds/equipment-section-enhanced.jpg') center center / cover no-repeat;
+  background-attachment: fixed;
+}
+
+body.equipment-item-page .main {
+  background:
+    linear-gradient(rgba(247, 248, 250, .87), rgba(247, 248, 250, .91)),
+    url('/static/images/backgrounds/equipment-detail-enhanced.jpg') center center / cover no-repeat;
+  background-attachment: fixed;
+}
+
+body.equipment-item-page .item-panel {
+  background-color: rgba(255, 255, 255, .94);
+  backdrop-filter: blur(2px);
+}
+
 .dashboard-kpis-primary .kpi,
 .dashboard-kpis-secondary .kpi {
   min-height: 142px;
