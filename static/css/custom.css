@@ -2999,7 +2999,14 @@ canvas {
   color: var(--ink);
 }
 
-/* Equipment workspace photography */
+/* Dashboard and equipment workspace photography */
+body.dashboard-page .main {
+  background:
+    linear-gradient(rgba(247, 248, 250, .48), rgba(247, 248, 250, .60)),
+    url('/static/images/backgrounds/dashboard-background.png') center center / cover no-repeat;
+  background-attachment: fixed;
+}
+
 body.equipment-section-page .main {
   background:
     linear-gradient(rgba(247, 248, 250, .52), rgba(247, 248, 250, .62)),
