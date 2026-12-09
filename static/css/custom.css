@@ -3007,7 +3007,8 @@ canvas {
   box-shadow: 0 1px 3px rgba(28, 43, 58, .06);
 }
 
-.dashboard-kpis-primary .dashboard-kpi-expired {
+.dashboard-kpis-primary .dashboard-kpi-expired,
+.dashboard-kpis-primary .dashboard-kpi-archive {
   border-color: #e9c2c2;
   background: #fff5f5;
 }

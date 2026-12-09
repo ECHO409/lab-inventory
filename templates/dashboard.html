@@ -28,7 +28,7 @@
         {% if expired %}<a class="dashboard-alert-chip dashboard-alert-chip-danger"
             href="{{ url_for('expiry_items', status='expired') }}"><i></i>{{ expired }} Expired Item <span
                 aria-hidden="true">&#8594;</span></a>{% endif %}
-        {% if archived_count %}<a class="dashboard-alert-chip dashboard-alert-chip-blue"
+        {% if archived_count %}<a class="dashboard-alert-chip dashboard-alert-chip-danger"
             href="{{ url_for('archived') }}"><i aria-hidden="true">&#9635;</i>{{ archived_count }} Items in Archive
             <span aria-hidden="true">&#8594;</span></a>{% endif %}
         {% if service_overdue %}<a class="dashboard-alert-chip dashboard-alert-chip-green"
@@ -61,9 +61,9 @@
         <div class="kpi-value danger">{{ expired }}</div>
         <span class="kpi-action" aria-hidden="true">Review expired &#8599;</span>
     </a>
-    <div class="kpi dashboard-kpi-archive">
+    <div class="kpi dashboard-kpi-archive kpi-danger">
         <div class="kpi-label"><span><i class="dashboard-kpi-icon">&#9635;</i>Archived (Out of Stock)</span></div>
-        <div class="kpi-value">{{ archived_count }}</div>
+        <div class="kpi-value danger">{{ archived_count }}</div>
         <div class="kpi-button-row">
             <a class="kpi-button kpi-button-secondary" href="{{ url_for('archived') }}">View archive</a>
             <a class="kpi-button kpi-button-primary" href="{{ url_for('stock_review') }}">Reorder <span
