@@ -3019,32 +3019,6 @@ canvas {
   color: var(--ink);
 }
 
-/* Dashboard and equipment workspace photography */
-body.dashboard-page .main {
-  background:
-    linear-gradient(rgba(247, 248, 250, .48), rgba(247, 248, 250, .60)),
-    url('/static/images/backgrounds/dashboard-background.png') center center / cover no-repeat;
-  background-attachment: fixed;
-}
-
-body.equipment-section-page .main {
-  background:
-    linear-gradient(rgba(247, 248, 250, .52), rgba(247, 248, 250, .62)),
-    url('/static/images/backgrounds/equipment-section-enhanced.jpg') center center / cover no-repeat;
-  background-attachment: fixed;
-}
-
-body.equipment-item-page .main {
-  background:
-    linear-gradient(rgba(247, 248, 250, .24), rgba(247, 248, 250, .32)),
-    url('/static/images/backgrounds/equipment-detail-enhanced.png') center 38% / cover no-repeat;
-  background-attachment: fixed;
-}
-
-body.equipment-item-page .item-panel {
-  background-color: rgba(255, 255, 255, .78);
-}
-
 .dashboard-kpis-primary .kpi,
 .dashboard-kpis-secondary .kpi {
   min-height: 142px;
