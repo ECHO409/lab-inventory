@@ -841,7 +841,10 @@ def register_routes(app):
             form.location.choices.append((item.location, item.location))
 
         if form.validate_on_submit():
-            duplicate = find_duplicate_item(form.name.data, item.category, form.area_id.data or None, exclude_item_id=item.id)
+            duplicate = find_duplicate_item(
+                form.name.data, item.category, form.area_id.data or None,
+                item.lab_id, exclude_item_id=item.id,
+            )
             if duplicate:
                 flash(f"{duplicate.name} already exists in this area and was not duplicated.", "warning")
                 return redirect(url_for("item_detail", item_id=duplicate.id))
