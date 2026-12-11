@@ -177,6 +177,33 @@ def sync_inventory_sds_links(app):
             "brief": "Hazards: Harmful if swallowed; toxic if inhaled; causes skin and eye irritation; suspected carcinogen and reproductive toxin; repeated exposure may damage organs.\nPPE: Chemical-resistant gloves, splash goggles/face protection and protective clothing; use only with adequate ventilation or a certified fume hood and respiratory protection if required.\nStorage: Store tightly closed in a cool, dry, well-ventilated area away from heat and incompatible materials.\nFirst aid: Inhalation—move to fresh air, keep warm and rest, and call a physician. Skin—wash immediately with water and seek help if irritation persists. Eyes—rinse with plenty of water and seek advice. Ingestion—rinse mouth, do not induce vomiting, and call a physician immediately.\nSpill/fire: Evacuate and ventilate, wear personal protection, and absorb with inert material into tightly closed containers. Use water spray, foam, CO2 or dry powder; fire may produce phosgene and hydrogen chloride.",
             "revision": date(2018, 9, 10),
         },
+        # These PDFs are available in sds_downloads. Attach the full supplier
+        # sheets automatically; leave the short safety brief unreviewed until
+        # it has been checked against the exact product formulation.
+        "gallic acid": None,
+        "glucose": None,
+        "phenol reagent": None,
+        "vanillin": None,
+        "acetic acid": {
+            "brief": "Hazards: Flammable liquid and vapor; corrosive and causes severe skin burns and eye damage.\nPPE: Chemical-resistant gloves, protective clothing, goggles and face protection; handle in a chemical fume hood and avoid breathing vapors.\nStorage: Keep tightly closed in a cool, dry, well-ventilated corrosives area away from ignition sources, strong oxidizers, bases and metals.\nFirst aid: Eyes/skin: rinse with plenty of water for at least 15 minutes and get immediate medical attention. Inhalation: move to fresh air and call a physician. Swallowing: rinse mouth, do not induce vomiting and get immediate medical attention.\nSpill/fire: Evacuate and ventilate, wear PPE, keep people upwind, absorb with inert material into a closed disposal container. Use CO2, dry chemical, dry sand or alcohol-resistant foam for fire.",
+            "revision": date(2025, 12, 18),
+        },
+        "butanol": {
+            "brief": "Hazards: Flammable liquid and vapor; harmful if swallowed; irritates skin, causes serious eye damage and may cause respiratory irritation, drowsiness or dizziness.\nPPE: Gloves, protective clothing and eye/face protection; use with good ventilation and avoid breathing vapors.\nStorage: Keep tightly closed in a cool, dry, well-ventilated flammables area away from heat, sparks, flames and strong oxidizers.\nFirst aid: Eyes: rinse cautiously with water for at least 15 minutes and get medical attention. Skin: wash with plenty of water and remove contaminated clothing. Inhalation: move to fresh air. Swallowing: rinse mouth and call a poison center or doctor if unwell.\nSpill/fire: Remove ignition sources, ventilate, absorb with inert material into a closed disposal container. Use water spray, CO2, dry chemical or alcohol-resistant foam for fire.",
+            "revision": date(2025, 12, 19),
+        },
+        "castor oil": {
+            "brief": "Hazards: Not classified as hazardous under the cited OSHA SDS; avoid unnecessary contact and prevent releases to the environment.\nPPE: Wear protective gloves, clothing and safety glasses; ensure adequate ventilation.\nStorage: Keep container tightly closed in a cool, dry, well-ventilated place away from strong oxidizers.\nFirst aid: Eyes/skin: rinse with water for at least 15 minutes; seek medical attention if symptoms occur. Inhalation: move to fresh air. Swallowing: rinse mouth and drink water; seek medical attention if symptoms occur.\nSpill/fire: Sweep or shovel into a suitable container for disposal. Use water spray, CO2, dry chemical or chemical foam for fire.",
+            "revision": date(2025, 12, 19),
+        },
+        "hexane": {
+            "brief": "Hazards: Highly flammable; irritates skin and eyes; aspiration may be fatal if swallowed; suspected reproductive harm; repeated exposure can damage organs; vapors may cause dizziness.\nPPE: Chemical-resistant gloves, protective clothing and eye/face protection; use in a fume hood with explosion-proof equipment and avoid breathing vapors.\nStorage: Keep tightly closed in a cool, dry, well-ventilated flammables area away from heat, sparks, flames and strong oxidizers. Ground equipment and control static.\nFirst aid: Eyes/skin: rinse with plenty of water for at least 15 minutes. Inhalation: move to fresh air and get medical attention if symptoms occur. Swallowing: do not induce vomiting; call a poison center or doctor immediately because of aspiration hazard.\nSpill/fire: Remove ignition sources, prevent static discharge, ventilate and absorb with inert material using spark-proof tools; keep out of drains. Use CO2, dry chemical, dry sand or alcohol-resistant foam for fire; water may spread the fire.",
+            "revision": date(2026, 3, 14),
+        },
+        "petroleum ether": {
+            "brief": "Hazards: Highly flammable; aspiration may be fatal if swallowed; may cause respiratory irritation, drowsiness or dizziness; suspected reproductive harm and organ damage from prolonged or repeated exposure.\nPPE: Gloves, protective clothing and eye/face protection; handle in a fume hood with explosion-proof equipment and avoid breathing vapors.\nStorage: Keep tightly closed in a cool, dry, well-ventilated flammables area away from heat, sparks, flames and strong oxidizers. Ground equipment and control static.\nFirst aid: Eyes/skin: rinse with plenty of water for at least 15 minutes. Inhalation: move to fresh air and get medical attention. Swallowing: do not induce vomiting; call a poison center or doctor immediately because of aspiration hazard.\nSpill/fire: Remove ignition sources, ventilate, prevent static discharge, absorb with inert material using spark-proof tools and keep out of drains. Use water spray, CO2, dry chemical or alcohol-resistant foam; do not use a solid water stream.",
+            "revision": date(2026, 1, 21),
+        },
     }
 
     for item in items:
@@ -193,6 +220,15 @@ def sync_inventory_sds_links(app):
                 "hydrogen peroxide": "Hydrogen Peroxide.pdf",
                 "formalin": "Formalin.pdf",
                 "chloroform": "Chloroform.pdf",
+                "gallic acid": "Gallic acid.pdf",
+                "glucose": "Glucose Powder.pdf",
+                "phenol reagent": "Phenol Reagent.pdf",
+                "vanillin": "Vanillin.pdf",
+                "acetic acid": "Acetic acid.pdf",
+                "butanol": "Butanol.pdf",
+                "castor oil": "Castor oil.pdf",
+                "hexane": "Hexane.pdf",
+                "petroleum ether": "Petroleum ether.pdf",
             }
             pdf_path = folder / pdf_names[sheet_key]
             sheet = reviewed_sheets[sheet_key]

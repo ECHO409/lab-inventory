@@ -11,6 +11,7 @@ MAX_SDS_FILE_BYTES = 10 * 1024 * 1024
 
 def _normalize(text):
     text = re.sub(r"[^a-z0-9]+", " ", str(text or "").lower())
+    text = re.sub(r"\bhcl\b", "hydrochloric acid", text)
     return " ".join(text.split())
 
 
