@@ -167,8 +167,14 @@ def sync_inventory_sds_links(app):
             "brief": "Hazards: Highly flammable liquid and vapor; serious eye irritation; vapors may form explosive mixtures and travel to an ignition source.\nPPE: Safety goggles/face protection and protective gloves/clothing; use with adequate ventilation or a fume hood and explosion-proof equipment.\nStorage: Keep containers tightly closed in a dry, cool, well-ventilated flammables area away from heat, sparks and open flames.\nFirst aid: Eyes—rinse with plenty of water for at least 15 minutes and get medical attention. Skin—wash with water and remove contaminated clothing. Inhalation—move to fresh air. Ingestion—rinse mouth and drink water; seek medical advice.\nSpill/fire: Remove all ignition sources, ventilate, use spark-proof tools, and soak up with inert absorbent in a closed container. Use water spray, CO2, dry chemical or alcohol-resistant foam; never use a solid water stream.",
             "revision": date(2020, 12, 17),
         },
-        "hydrochloric acid": None,
-        "hydrogen peroxide": None,
+        "hydrochloric acid": {
+            "brief": "Hazards: 32% aqueous hydrochloric acid is highly corrosive; causes severe skin and eye burns and respiratory tract injury. Mist or vapor is harmful and may be fatal at high exposure. Corrodes many metals and can release flammable hydrogen gas on contact with some metals.\nPPE: Chemical-resistant acid gloves, splash goggles and face shield, acid-resistant protective clothing; handle in a fume hood and keep an eyewash and safety shower nearby.\nStorage: Keep tightly closed in a compatible corrosion-resistant container in a cool, ventilated corrosives cabinet, segregated from bases, oxidizers, reactive metals and cyanides/sulfides.\nFirst aid: Eyes/skin: immediately flush with water for at least 15 minutes while removing contaminated clothing; obtain urgent medical attention. Inhalation: move to fresh air and get immediate medical help. Ingestion: rinse mouth, do not induce vomiting, and get emergency medical attention.\nSpill/fire: Evacuate, ventilate and use acid-resistant PPE; contain with compatible inert absorbent and prevent drain entry. Do not use metal tools or allow contact with incompatible metals. Use extinguishing media suitable for the surrounding fire; firefighters need full protective gear and SCBA.",
+            "revision": None,
+        },
+        "hydrogen peroxide": {
+            "brief": "Hazards: The inventory describes 20-volume hydrogen peroxide, approximately 6% aqueous solution. It can irritate eyes, skin and airways; avoid contact and ingestion. It is an oxidizer and can intensify fire if contaminated or concentrated.\nPPE: Chemical-resistant gloves, splash goggles and lab coat; use good ventilation and avoid splashes or mist.\nStorage: Keep in the original compatible, vented container in a cool, well-ventilated place, away from heat, light, metals, reducing agents, organic materials and other incompatible substances. Do not return unused material to the bottle.\nFirst aid: Eyes/skin: rinse promptly with plenty of water for at least 15 minutes and seek medical advice if irritation persists. Inhalation: move to fresh air. Ingestion: rinse mouth, do not induce vomiting, and contact a poison center or physician.\nSpill/fire: Keep combustibles away, ventilate, dilute/flush small spills with plenty of water if safe, and prevent uncontrolled release. Use water spray for fire exposure; firefighters should wear protective equipment and SCBA.",
+            "revision": None,
+        },
         "formalin": {
             "brief": "Hazards: 37% formaldehyde solution is toxic, corrosive and a known carcinogen/sensitizer; harmful by inhalation, ingestion or skin contact.\nPPE: Formaldehyde-compatible gloves, splash goggles/face protection, lab coat or apron and respiratory protection if ventilation is inadequate.\nStorage: Keep locked and tightly closed in a cool, well-ventilated flammables area away from heat, oxidizers, acids, metals and ignition sources.\nFirst aid: Inhalation—move to fresh air and seek immediate medical help. Eyes—rinse for several minutes and remove contact lenses. Skin—remove contaminated clothing and wash thoroughly. Ingestion—call poison control/physician immediately and do not induce vomiting.\nSpill/fire: Shut off ignition sources, isolate and ventilate, wear full PPE, and absorb with inert material for sealed disposal. Use dry chemical, CO2 or appropriate foam.",
             "revision": date(2015, 10, 29),
@@ -180,10 +186,22 @@ def sync_inventory_sds_links(app):
         # These PDFs are available in sds_downloads. Attach the full supplier
         # sheets automatically; leave the short safety brief unreviewed until
         # it has been checked against the exact product formulation.
-        "gallic acid": None,
-        "glucose": None,
-        "phenol reagent": None,
-        "vanillin": None,
+        "gallic acid": {
+            "brief": "Hazards: Causes skin and serious eye irritation; dust may irritate the respiratory tract. Avoid breathing dust and prevent environmental release.\nPPE: Protective gloves, lab coat and splash goggles; use in a well-ventilated area and minimize dust.\nStorage: Keep tightly closed in a cool, dry, well-ventilated place.\nFirst aid: Eyes: rinse cautiously with water for at least 15 minutes and obtain medical attention. Skin: wash with soap and water and remove contaminated clothing. Inhalation: move to fresh air and seek medical advice if unwell. Ingestion: rinse mouth and seek medical attention.\nSpill/fire: Avoid creating dust, collect into a closed container and keep out of drains. Use water spray, CO2, dry chemical or alcohol-resistant foam for fire.",
+            "revision": date(2025, 12, 19),
+        },
+        "glucose": {
+            "brief": "Hazards: Dextrose/glucose powder is not classified as hazardous under the cited Fisher SDS; avoid creating or inhaling dust and keep it away from heat and ignition sources.\nPPE: Safety glasses, gloves and lab coat; use adequate ventilation and minimize dust.\nStorage: Keep tightly closed in a cool, dry, well-ventilated place, away from strong oxidizers.\nFirst aid: Eyes: rinse with water for at least 15 minutes and seek care if irritation persists. Skin: wash with water. Inhalation: move to fresh air. Ingestion: rinse mouth and drink water; seek medical advice if symptoms occur.\nSpill/fire: Sweep gently without raising dust into a suitable closed container. Use water spray, CO2, dry chemical or alcohol-resistant foam; combustion may produce carbon monoxide and carbon dioxide.",
+            "revision": date(2025, 12, 18),
+        },
+        "phenol reagent": {
+            "brief": "Hazards: HiMedia Folin & Ciocalteu’s phenol reagent (Hi-LR, RM10822) is an approximately 2 N acidic aqueous reagent (pH below 0.5 for equivalent 2 N product); treat as corrosive. Causes severe skin burns and eye damage; mist may injure the respiratory tract.\nPPE: Acid-resistant gloves, splash goggles and face shield, lab coat or acid-resistant apron; handle in a fume hood.\nStorage: Keep tightly closed in the original compatible container in a cool, ventilated corrosives area, away from bases, reactive metals and incompatible materials.\nFirst aid: Eyes/skin: flush immediately with plenty of water for at least 15 minutes, remove contaminated clothing and obtain urgent medical attention. Inhalation: move to fresh air and seek immediate medical attention. Ingestion: rinse mouth, do not induce vomiting, and contact emergency medical services.\nSpill/fire: Isolate and ventilate; wear acid-resistant PPE, absorb with compatible inert material, and keep out of drains. Use media suitable for the surrounding fire; firefighters should wear SCBA.",
+            "revision": None,
+        },
+        "vanillin": {
+            "brief": "Hazards: Causes serious eye irritation. Fine powder can form combustible dust concentrations in air; dust may irritate the respiratory tract.\nPPE: Safety goggles, gloves and lab coat; provide adequate ventilation and avoid raising or breathing dust.\nStorage: Keep tightly closed in a cool, dry, well-ventilated place, protected from light and away from strong oxidizers, bases and reducing agents.\nFirst aid: Eyes: rinse cautiously with water for at least 15 minutes and seek medical advice if irritation persists. Skin: wash with plenty of water. Inhalation: move to fresh air. Ingestion: rinse mouth and seek medical advice if unwell.\nSpill/fire: Avoid dust formation and ignition sources, gently sweep into a closed container, and prevent release to drains. Use water spray, CO2, dry chemical or alcohol-resistant foam; firefighters should wear SCBA.",
+            "revision": date(2025, 12, 18),
+        },
         "acetic acid": {
             "brief": "Hazards: Flammable liquid and vapor; corrosive and causes severe skin burns and eye damage.\nPPE: Chemical-resistant gloves, protective clothing, goggles and face protection; handle in a chemical fume hood and avoid breathing vapors.\nStorage: Keep tightly closed in a cool, dry, well-ventilated corrosives area away from ignition sources, strong oxidizers, bases and metals.\nFirst aid: Eyes/skin: rinse with plenty of water for at least 15 minutes and get immediate medical attention. Inhalation: move to fresh air and call a physician. Swallowing: rinse mouth, do not induce vomiting and get immediate medical attention.\nSpill/fire: Evacuate and ventilate, wear PPE, keep people upwind, absorb with inert material into a closed disposal container. Use CO2, dry chemical, dry sand or alcohol-resistant foam for fire.",
             "revision": date(2025, 12, 18),
@@ -205,6 +223,9 @@ def sync_inventory_sds_links(app):
             "revision": date(2026, 1, 21),
         },
     }
+    # The inventory label uses the common abbreviation while the PDF uses
+    # the full chemical name.
+    reviewed_sheets["hcl"] = reviewed_sheets["hydrochloric acid"]
 
     for item in items:
         fallback_url = None
@@ -217,6 +238,7 @@ def sync_inventory_sds_links(app):
                 "acetone": "Acetone AR.pdf",
                 "ethanol": "Ethanol.pdf",
                 "hydrochloric acid": "Hydrochloric Acid.pdf",
+                "hcl": "Hydrochloric Acid.pdf",
                 "hydrogen peroxide": "Hydrogen Peroxide.pdf",
                 "formalin": "Formalin.pdf",
                 "chloroform": "Chloroform.pdf",
