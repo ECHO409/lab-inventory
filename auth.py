@@ -47,6 +47,8 @@ def _log(user, action, entity_type=None, entity_id=None):
 @auth_bp.route("/login", methods=["GET", "POST"])
 def login():
     if current_user.is_authenticated:
+        if current_user.role == "stock_staff":
+            return redirect(url_for("stock_dashboard"))
         if current_user.role in {"admin", "technician"}:
             session.pop("lab_id", None)
             return redirect(url_for("lab_selection"))

@@ -58,6 +58,32 @@ don't need the overhead of a full LIMS.
 
 ---
 
+## Stock Staff Lot Migration
+
+The stock staff workflow stores catalog items separately from physical lots and
+records every stock change in an append-only ledger. New stock tables are created
+by the application's SQLAlchemy schema setup. After deploying the stock staff
+schema, back up the database and run this idempotent command once against the
+target database:
+
+```bash
+flask --app app migrate-legacy-stock
+```
+
+The migration creates one catalog item and one opening lot for each existing
+lab inventory row. It carries forward the current quantity, lot/serial, expiry,
+location, and lab reorder settings. Existing transaction history remains in
+the original transactions table because the old records do not identify which
+physical lot each movement affected. The new opening ledger entry is attributed
+to an active administrator. Negative legacy balances stop the migration for
+reconciliation instead of being silently converted.
+
+Receipt and issue actions should be performed through the stock staff pages
+after this migration. The legacy item transaction log remains for the existing
+inventory workflow; it is not the source of truth for new stock lots.
+
+---
+
 ## Local Development
 
 ### Prerequisites

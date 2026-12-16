@@ -1,0 +1,60 @@
+{% extends "base.html" %}
+{% block body_class %}stock-dashboard-page stock-lacking-page{% endblock %}
+{% block title %}Lacking Items / Requisition — Lab Inventory{% endblock %}
+{% block breadcrumb %}<span class="sep">/</span><a href="{{ url_for('stock_dashboard') }}">Cross-Lab Stock</a><span class="sep">/</span><span>Lacking Items</span>{% endblock %}
+{% block content %}
+<div class="stock-page-header">
+    <div><h1 class="page-title">Lacking Items / Requisition</h1><div class="page-sub">Lot-level availability, expiry warnings, and lab stock thresholds.</div></div>
+    <div class="stock-header-actions">
+        <a class="btn btn-secondary" href="{{ url_for('stock_named_report', report_kind='lacking', lab_id=lab_id) if lab_id else url_for('stock_named_report', report_kind='lacking') }}">Export CSV</a>
+        <a class="btn btn-primary" href="{{ url_for('stock_print_report', report_kind='lacking', lab_id=lab_id) if lab_id else url_for('stock_print_report', report_kind='lacking') }}">Print / PDF Requisition</a>
+    </div>
+</div>
+
+<section class="stock-kpis stock-lacking-kpis" aria-label="Requisition summary">
+    <a class="stock-kpi stock-kpi-link" href="{{ url_for('stock_lacking', lab_id=lab_id, q=term, alert='below_min') }}"><div class="stock-kpi-label">Total Lacking Lines</div><div class="stock-kpi-value">{{ total_lines }}</div><div class="stock-kpi-note">Items below minimum threshold · view all</div></a>
+    <a class="stock-kpi stock-kpi-link" href="{{ url_for('stock_lacking', lab_id=lab_id, q=term, alert='critical') }}"><div class="stock-kpi-label">Critical / Out of Stock <span class="stock-kpi-icon stock-danger">⚠</span></div><div class="stock-kpi-value stock-danger">{{ critical_count }}</div><div class="stock-kpi-note">Zero or marked critical · filter list</div></a>
+    <a class="stock-kpi stock-kpi-link" href="{{ url_for('stock_lacking', lab_id=lab_id, q=term, alert='expiring') }}"><div class="stock-kpi-label">Expiring Within 30d <span class="stock-kpi-icon stock-warn">◷</span></div><div class="stock-kpi-value stock-warn">{{ expiring_count }}</div><div class="stock-kpi-note">Near-expiry alert · filter list</div></a>
+    <div class="stock-kpi"><div class="stock-kpi-label">Est. Reorder Units Needed</div><div class="stock-kpi-value">{{ estimated_reorder|quantity }}</div><div class="stock-kpi-note">Sum of item suggestions; units vary by item</div></div>
+</section>
+
+<form method="get" class="card card-pad stock-lacking-filters">
+    <div><label for="lab_id">Laboratory</label><select id="lab_id" name="lab_id" class="item-control"><option value="">All Labs</option>{% for lab in labs %}<option value="{{ lab.id }}" {% if lab_id == lab.id %}selected{% endif %}>{{ lab.name }}</option>{% endfor %}</select></div>
+    <div class="stock-lacking-search"><label for="q">Item / SKU</label><input id="q" name="q" value="{{ term }}" class="item-control" placeholder="Search catalog or scan barcode..."></div>
+    <div><label for="alert">Alert Filter</label><select id="alert" name="alert" class="item-control">
+        {% for value, label in [('below_min', 'Below minimum'), ('critical', 'Critical / out of stock'), ('out', 'Out of stock'), ('expiring', 'Expiring within 30d'), ('expired', 'Expired')] %}<option value="{{ value }}" {% if alert_filter == value %}selected{% endif %}>{{ label }}</option>{% endfor %}
+    </select></div>
+    <button type="submit" class="btn btn-primary">Apply Filters</button>
+    <a class="stock-filter-reset" href="{{ url_for('stock_lacking') }}">Reset</a>
+</form>
+
+<section class="stock-panel">
+    <div class="stock-panel-heading">Lacking &amp; requisition items · {{ rows|length }} lines</div>
+    <div class="stock-table-wrap"><table class="stock-table stock-lacking-table">
+        <thead><tr><th>Laboratory</th><th>SKU</th><th>Item Name</th><th>Lot / Location</th><th>Current Qty</th><th>Min Threshold</th><th>Alert</th><th>Expiry</th><th>Suggested Restock</th><th>Actions</th></tr></thead>
+        <tbody>{% for row in rows %}<tr>
+            <td>{{ row.lab.name }}</td><td>{{ row.item.sku }}</td><td><strong>{{ row.item.name }}</strong><small>{{ row.item.category }}</small></td>
+            <td>{% if row.location_lot %}Lot {{ row.location_lot.lot_number }} · {{ row.location_lot.location.name }}{% else %}No active lot{% endif %}</td>
+            <td>{{ row.quantity|quantity }} {{ row.item.unit }}</td><td>{{ row.setting.min_stock_threshold|quantity }} {{ row.item.unit }}</td>
+            <td>{% if row.is_out %}<span class="stock-badge stock-badge-danger">⚠ Out of Stock</span>{% elif row.critical %}<span class="stock-badge stock-badge-danger">Critical</span>{% else %}<span class="stock-badge stock-badge-warn">Low Stock</span>{% endif %}
+                {% if row.is_expired %}<span class="stock-badge stock-badge-danger">⚠ Expired</span>{% elif row.is_expiring %}<span class="stock-badge stock-badge-warn">Near Expiry</span>{% endif %}</td>
+            <td>{% if row.expiry %}{{ row.expiry.strftime('%d %b %Y') }}{% if row.days_to_expiry is not none and row.days_to_expiry >= 0 %} ({{ row.days_to_expiry }}d){% endif %}{% else %}—{% endif %}</td>
+            <td>+{{ row.suggested|quantity }} {{ row.item.unit }}</td>
+            <td><a class="stock-report-link" href="{{ url_for('stock_issue', catalog_item_id=row.item.id, destination_lab_id=row.lab.id, quantity=row.suggested) }}">Restock / Request</a></td>
+        </tr>{% else %}<tr><td colspan="10">No lacking items match these filters.</td></tr>{% endfor %}</tbody>
+    </table></div>
+</section>
+
+<section class="stock-panel">
+    <div class="stock-panel-heading">Recent stock issued to labs (Auto-FEFO)</div>
+    <div class="stock-table-wrap"><table class="stock-table stock-lacking-recent-table">
+        <thead><tr><th>Date</th><th>Lab</th><th>SKU / Item</th><th>Lot Number</th><th>Quantity</th><th>Issued To</th><th>Reference</th></tr></thead>
+        <tbody>{% for entry in recent_issues %}<tr>
+            <td>{{ entry.created_at.strftime('%d %b %Y') }}</td><td>{{ entry.destination_lab.name if entry.destination_lab else '—' }}</td>
+            <td>{{ entry.lot.catalog_item.sku }} · {{ entry.lot.catalog_item.name }}</td><td>{{ entry.lot.lot_number }}{% if entry.lot.expiry_date %} (Exp {{ entry.lot.expiry_date.strftime('%d %b %Y') }}){% endif %}</td>
+            <td>{{ (-entry.qty_delta)|quantity }} {{ entry.lot.catalog_item.unit }}</td><td>{{ entry.issued_to or '—' }}</td><td>{{ entry.reference or '—' }}</td>
+        </tr>{% else %}<tr><td colspan="7">No stock has been issued to labs yet.</td></tr>{% endfor %}</tbody>
+    </table></div>
+</section>
+<div class="stock-legacy-note">Opening balances from legacy inventory are shown as legacy lots. Historical lot-by-lot trace is unavailable for those balances.</div>
+{% endblock %}

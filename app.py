@@ -1,7 +1,8 @@
 from datetime import date, datetime, timedelta
 import json
 from decimal import Decimal
-from io import BytesIO
+from io import BytesIO, StringIO
+import csv
 from flask import (Flask, render_template, redirect, url_for, flash,
                    request, abort, send_file, session)
 from flask_login import LoginManager, login_required, current_user, logout_user
@@ -15,10 +16,13 @@ from sqlalchemy import case, func, inspect as sqlalchemy_inspect, LargeBinary
 
 from config import Config
 from models import (db, User, Item, Transaction, Area, AuditLog, Lab,
+                    StockCatalogItem, LabStockSetting, StockLocation, StockLot, StockLedger,
                     CATEGORIES, LOCATIONS, EXPIRY_CATEGORIES)
-from forms import LoginForm, ItemForm, TransactionForm
+from forms import LoginForm, ItemForm, TransactionForm, UserForm
 from auth import auth_bp, role_required
 from services import import_workbook, export_native, export_sop
+from stock_services import (StockOperationError, change_lab_lot, issue_fefo,
+                            mark_expired_lots, record_receipt, stock_balance)
 
 login_manager = LoginManager()
 csrf = CSRFProtect()
@@ -68,7 +72,7 @@ def create_app(config_overrides=None):
         if request.endpoint in allowed:
             return None
 
-        if current_user.role not in {"admin", "technician"}:
+        if current_user.role not in {"admin", "technician", "stock_staff"}:
             available_labs = [
                 lab for lab in current_user.labs
                 if lab.is_active and lab.code not in {"diagnostic", "radiology"}
@@ -80,6 +84,16 @@ def create_app(config_overrides=None):
             flash("Your account has no available laboratory yet. Please sign in or contact an administrator.", "warning")
             return redirect(url_for("auth.login"))
 
+        if current_user.role == "stock_staff":
+            stock_endpoints = {
+                "index", "stock_dashboard", "stock_report", "stock_movement_report",
+                "stock_named_report", "stock_print_report", "stock_inventory",
+                "stock_receive", "stock_issue", "stock_availability", "stock_lot_action",
+                "stock_lacking", "stock_code_lookup", "stock_product_draft",
+            }
+            if request.endpoint in stock_endpoints:
+                return None
+            abort(403)
         if request.endpoint == "lab_selection":
             return None
         if not session.get("lab_id"):
@@ -88,7 +102,18 @@ def create_app(config_overrides=None):
 
     @app.context_processor
     def inject_globals():
-        return {"CATEGORIES": CATEGORIES, "LOCATIONS": LOCATIONS}
+        stock_sidebar_lacking_count = 0
+        if current_user.is_authenticated and current_user.role == "stock_staff":
+            settings = (LabStockSetting.query.join(Lab, LabStockSetting.lab_id == Lab.id)
+                        .join(StockCatalogItem, LabStockSetting.catalog_item_id == StockCatalogItem.id)
+                        .filter(Lab.is_active.is_(True), StockCatalogItem.is_active.is_(True),
+                                LabStockSetting.min_stock_threshold > 0).all())
+            stock_sidebar_lacking_count = sum(
+                1 for setting in settings
+                if stock_balance(setting.catalog_item_id, setting.lab_id) < setting.min_stock_threshold
+            )
+        return {"CATEGORIES": CATEGORIES, "LOCATIONS": LOCATIONS,
+                "stock_sidebar_lacking_count": stock_sidebar_lacking_count}
 
     @app.template_filter("quantity")
     def format_quantity(value):
@@ -114,11 +139,19 @@ def create_app(config_overrides=None):
 
     register_routes(app)
 
+    @app.cli.command("migrate-legacy-stock")
+    def migrate_legacy_stock_command():
+        """Create stock catalog, lots and opening ledger rows from legacy items."""
+        migrated = migrate_legacy_stock_data()
+        app.logger.info("Legacy stock migration complete: %s item records migrated.", migrated)
+
     with app.app_context():
         db.create_all()
         # create_all does not add columns to an existing inventory database.
         existing_columns = {column["name"] for column in sqlalchemy_inspect(db.engine).get_columns("items")}
         existing_area_columns = {column["name"] for column in sqlalchemy_inspect(db.engine).get_columns("areas")}
+        existing_stock_setting_columns = {column["name"] for column in sqlalchemy_inspect(db.engine).get_columns("lab_stock_settings")}
+        existing_stock_catalog_columns = {column["name"] for column in sqlalchemy_inspect(db.engine).get_columns("stock_catalog_items")}
         with db.engine.begin() as connection:
             if "lab_id" not in existing_columns:
                 connection.execute(db.text("ALTER TABLE items ADD COLUMN lab_id INTEGER"))
@@ -137,8 +170,26 @@ def create_app(config_overrides=None):
                 connection.execute(db.text("ALTER TABLE items ADD COLUMN sds_brief TEXT"))
             if "sds_reviewed" not in existing_columns:
                 connection.execute(db.text("ALTER TABLE items ADD COLUMN sds_reviewed BOOLEAN DEFAULT FALSE NOT NULL"))
+            if "critical" not in existing_stock_setting_columns:
+                connection.execute(db.text("ALTER TABLE lab_stock_settings ADD COLUMN critical BOOLEAN DEFAULT FALSE NOT NULL"))
+            if "barcode" not in existing_stock_catalog_columns:
+                connection.execute(db.text("ALTER TABLE stock_catalog_items ADD COLUMN barcode VARCHAR(128)"))
+            if "manufacturer" not in existing_stock_catalog_columns:
+                connection.execute(db.text("ALTER TABLE stock_catalog_items ADD COLUMN manufacturer VARCHAR(160)"))
+            if "product_source_url" not in existing_stock_catalog_columns:
+                connection.execute(db.text("ALTER TABLE stock_catalog_items ADD COLUMN product_source_url VARCHAR(500)"))
+            if "description" not in existing_stock_catalog_columns:
+                connection.execute(db.text("ALTER TABLE stock_catalog_items ADD COLUMN description TEXT"))
+            if "pack_size" not in existing_stock_catalog_columns:
+                connection.execute(db.text("ALTER TABLE stock_catalog_items ADD COLUMN pack_size VARCHAR(120)"))
+            connection.execute(db.text(
+                "CREATE UNIQUE INDEX IF NOT EXISTS ix_stock_catalog_items_barcode "
+                "ON stock_catalog_items (barcode)"
+            ))
+        ensure_stock_ledger_immutable(app)
         bootstrap_admin(app)
         bootstrap_labs(app)
+        bootstrap_stock_locations()
         bootstrap_areas(app)
         sync_inventory_sds_links(app)
 
@@ -311,6 +362,121 @@ def bootstrap_labs(app):
     app.logger.info("Labs synchronized: Research, Diagnostic, and Radiology Labs")
 
 
+def ensure_stock_ledger_immutable(app):
+    """Enforce append-only ledger writes at the database boundary."""
+    dialect = db.engine.dialect.name
+    with db.engine.begin() as connection:
+        if dialect == "sqlite":
+            connection.exec_driver_sql("""
+                CREATE TRIGGER IF NOT EXISTS trg_stock_ledger_no_update
+                BEFORE UPDATE ON stock_ledger
+                BEGIN SELECT RAISE(ABORT, 'stock_ledger is append-only'); END
+            """)
+            connection.exec_driver_sql("""
+                CREATE TRIGGER IF NOT EXISTS trg_stock_ledger_no_delete
+                BEFORE DELETE ON stock_ledger
+                BEGIN SELECT RAISE(ABORT, 'stock_ledger is append-only'); END
+            """)
+        elif dialect == "postgresql":
+            connection.exec_driver_sql("""
+                CREATE OR REPLACE FUNCTION prevent_stock_ledger_mutation() RETURNS trigger AS $$
+                BEGIN RAISE EXCEPTION 'stock_ledger is append-only'; END;
+                $$ LANGUAGE plpgsql
+            """)
+            connection.exec_driver_sql("DROP TRIGGER IF EXISTS trg_stock_ledger_immutable ON stock_ledger")
+            connection.exec_driver_sql("""
+                CREATE TRIGGER trg_stock_ledger_immutable
+                BEFORE UPDATE OR DELETE ON stock_ledger
+                FOR EACH ROW EXECUTE FUNCTION prevent_stock_ledger_mutation()
+            """)
+
+
+def bootstrap_stock_locations():
+    central_names = ("Central Store", "2–8°C Fridge", "-20°C Freezer")
+    for name in central_names:
+        if StockLocation.query.filter_by(lab_id=None, name=name).first() is None:
+            db.session.add(StockLocation(lab_id=None, name=name))
+    for lab in Lab.query.filter_by(is_active=True).all():
+        if StockLocation.query.filter_by(lab_id=lab.id, name="Lab Store").first() is None:
+            db.session.add(StockLocation(lab_id=lab.id, name="Lab Store"))
+    db.session.commit()
+
+
+def migrate_legacy_stock_data():
+    """Migrate present-day legacy balances to per-lab opening lots, once per item."""
+    legacy_items = Item.query.order_by(Item.id).all()
+    pending = []
+    for item in legacy_items:
+        if StockCatalogItem.query.filter_by(legacy_item_id=item.id).first():
+            continue
+        if not item.lab_id:
+            raise ValueError(f"Legacy item {item.inventory_id} has no laboratory assignment.")
+        current = item.current_qty
+        if current < 0:
+            raise ValueError(f"Legacy item {item.inventory_id} has negative balance {current:g}; reconcile it before migration.")
+        pending.append((item, current))
+
+    actor = User.query.filter_by(role="admin", is_active=True).order_by(User.id).first()
+    if pending and actor is None:
+        raise ValueError("An active admin account is required to attribute migration ledger entries.")
+
+    migrated = 0
+    for item, current in pending:
+        lab = db.session.get(Lab, item.lab_id)
+        sku = f"{(lab.code if lab else 'lab').upper()}-{item.inventory_id}"[:64]
+        if StockCatalogItem.query.filter_by(sku=sku).first():
+            sku = f"{sku[:52]}-{item.id}"
+        catalog = StockCatalogItem(
+            sku=sku,
+            name=item.name,
+            category=item.category,
+            unit=item.unit,
+            legacy_item_id=item.id,
+        )
+        db.session.add(catalog)
+        db.session.flush()
+        db.session.add(LabStockSetting(
+            lab_id=item.lab_id,
+            catalog_item_id=catalog.id,
+            min_stock_threshold=max(0, item.min_level or 0),
+            par_level=max(0, item.reorder_level or item.min_level or 0),
+            critical=bool(item.critical),
+        ))
+        legacy_location = item.location or "Legacy Lab Store"
+        location = StockLocation.query.filter_by(lab_id=item.lab_id, name=legacy_location).first()
+        if location is None:
+            location = StockLocation(lab_id=item.lab_id, name=legacy_location)
+            db.session.add(location)
+            db.session.flush()
+        expired = bool(item.expiry_date and item.expiry_date < date.today())
+        lot = StockLot(
+            catalog_item_id=catalog.id,
+            location_id=location.id,
+            lot_number=item.lot_serial or f"LEGACY-{item.id}",
+            expiry_date=item.expiry_date,
+            qty_on_hand=current,
+            status="EXPIRED" if expired and current > 0 else "ACTIVE" if current > 0 else "DEPLETED",
+            received_at=datetime.combine(item.received_date, datetime.min.time()) if item.received_date else datetime.utcnow(),
+            supplier=item.manufacturer,
+            delivery_note="Migrated opening balance; historic lots were not tracked.",
+        )
+        db.session.add(lot)
+        db.session.flush()
+        if current > 0:
+            db.session.add(StockLedger(
+                lot_id=lot.id,
+                action_type="ADJUST",
+                qty_delta=current,
+                destination_lab_id=item.lab_id,
+                reference="LEGACY-MIGRATION",
+                reason_code="LEGACY_OPENING_BALANCE",
+                performed_by_id=actor.id,
+            ))
+        migrated += 1
+    db.session.commit()
+    return migrated
+
+
 LAB_SELECTION_INFO = {
     "research": {
         "subtitle": "R&D, Academic & Discovery",
@@ -449,11 +615,13 @@ def register_routes(app):
     def accessible_labs():
         if Lab.query.count() == 0:
             bootstrap_labs(app)
-        if current_user.role in {"admin", "technician"}:
+        if current_user.role in {"admin", "technician", "stock_staff"}:
             return Lab.query.filter_by(is_active=True).order_by(Lab.sort_order, Lab.name).all()
         return [lab for lab in current_user.labs if lab.is_active]
 
     def get_current_lab():
+        if current_user.role == "stock_staff":
+            abort(403)
         labs = [lab for lab in accessible_labs() if lab.code not in {"diagnostic", "radiology"}]
         if not labs:
             abort(403)
@@ -470,6 +638,8 @@ def register_routes(app):
             return {}
         labs = accessible_labs()
         if labs:
+            if current_user.role == "stock_staff":
+                return {"LABS": labs, "CURRENT_LAB": None}
             current_lab = get_current_lab()
             return {"LABS": labs, "CURRENT_LAB": current_lab}
         return {"LABS": [], "CURRENT_LAB": None}
@@ -510,10 +680,117 @@ def register_routes(app):
         log_audit("ARCHIVE" if should_archive else "RESTORE", "Item", item.id,
                   before=before, after=item_snapshot(item))
 
+    def stock_report_rows(kind, lab_id=None):
+        today = date.today()
+        if kind == "lacking":
+            headers = ["Laboratory", "SKU", "Item", "Current Qty", "Unit", "Min Threshold", "Par Level", "Suggested Restock Qty"]
+            rows = []
+            settings_query = (LabStockSetting.query
+                              .join(Lab, LabStockSetting.lab_id == Lab.id)
+                              .join(StockCatalogItem, LabStockSetting.catalog_item_id == StockCatalogItem.id).filter(
+                                  Lab.is_active.is_(True), StockCatalogItem.is_active.is_(True)))
+            if lab_id:
+                settings_query = settings_query.filter(LabStockSetting.lab_id == lab_id)
+            for setting in settings_query.order_by(Lab.name, StockCatalogItem.name).all():
+                current = stock_balance(setting.catalog_item_id, setting.lab_id)
+                if current < setting.min_stock_threshold:
+                    rows.append([setting.lab.name, setting.catalog_item.sku, setting.catalog_item.name,
+                                 current, setting.catalog_item.unit, setting.min_stock_threshold,
+                                 setting.par_level, max(0, setting.par_level - current)])
+            return headers, rows
+        if kind == "distribution":
+            headers = ["Issued At", "Destination Lab", "SKU", "Item", "Lot", "Qty Issued", "Unit", "Issued To", "Reference", "Performed By"]
+            query = (StockLedger.query.join(StockLot, StockLedger.lot_id == StockLot.id)
+                     .join(StockCatalogItem, StockLot.catalog_item_id == StockCatalogItem.id)
+                     .filter(StockLedger.action_type == "ISSUE"))
+            if lab_id:
+                query = query.filter(StockLedger.destination_lab_id == lab_id)
+            rows = [[entry.created_at.isoformat(), entry.destination_lab.name if entry.destination_lab else "",
+                     entry.lot.catalog_item.sku, entry.lot.catalog_item.name, entry.lot.lot_number,
+                     abs(entry.qty_delta), entry.lot.catalog_item.unit, entry.issued_to or "",
+                     entry.reference or "", entry.performed_by.username if entry.performed_by else ""]
+                    for entry in query.order_by(StockLedger.created_at.desc()).all()]
+            return headers, rows
+        if kind == "expiry-waste":
+            headers = ["Type", "Laboratory / Store", "SKU", "Item", "Lot", "Quantity", "Unit", "Expiry", "Reason", "Reference"]
+            lot_query = (StockLot.query.join(StockCatalogItem, StockLot.catalog_item_id == StockCatalogItem.id)
+                         .join(StockLocation, StockLot.location_id == StockLocation.id).filter(
+                             StockLot.qty_on_hand > 0, StockLot.expiry_date.is_not(None),
+                             StockLot.expiry_date <= today + timedelta(days=30)))
+            if lab_id:
+                lot_query = lot_query.filter(StockLocation.lab_id == lab_id)
+            rows = []
+            for lot in lot_query.order_by(StockLot.expiry_date).all():
+                rows.append(["EXPIRED" if lot.expiry_date <= today else "NEAR EXPIRY",
+                             lot.location.lab.name if lot.location.lab else "Central Store",
+                             lot.catalog_item.sku, lot.catalog_item.name, lot.lot_number, lot.qty_on_hand,
+                             lot.catalog_item.unit, lot.expiry_date.isoformat(), "", lot.delivery_note or ""])
+            waste_query = (StockLedger.query.join(StockLot, StockLedger.lot_id == StockLot.id)
+                           .join(StockCatalogItem, StockLot.catalog_item_id == StockCatalogItem.id)
+                           .filter(StockLedger.action_type == "WASTE"))
+            if lab_id:
+                waste_query = waste_query.filter(StockLedger.destination_lab_id == lab_id)
+            for entry in waste_query.order_by(StockLedger.created_at.desc()).all():
+                rows.append(["WASTE", entry.destination_lab.name if entry.destination_lab else "Central Store",
+                             entry.lot.catalog_item.sku, entry.lot.catalog_item.name, entry.lot.lot_number,
+                             abs(entry.qty_delta), entry.lot.catalog_item.unit,
+                             entry.lot.expiry_date.isoformat() if entry.lot.expiry_date else "",
+                             entry.reason_code or "", entry.reference or ""])
+            return headers, rows
+        raise ValueError("Unknown stock report.")
+
+    def stock_lacking_records(lab_id=None, term=""):
+        today = date.today()
+        settings_query = (LabStockSetting.query
+                          .join(Lab, LabStockSetting.lab_id == Lab.id)
+                          .join(StockCatalogItem, LabStockSetting.catalog_item_id == StockCatalogItem.id)
+                          .filter(Lab.is_active.is_(True), StockCatalogItem.is_active.is_(True),
+                                  LabStockSetting.min_stock_threshold > 0))
+        if lab_id:
+            settings_query = settings_query.filter(LabStockSetting.lab_id == lab_id)
+        if term:
+            settings_query = settings_query.filter(db.or_(
+                StockCatalogItem.name.ilike(f"%{term}%"), StockCatalogItem.sku.ilike(f"%{term}%")))
+        records = []
+        for setting in settings_query.order_by(Lab.name, StockCatalogItem.name).all():
+            quantity = stock_balance(setting.catalog_item_id, setting.lab_id)
+            if quantity >= setting.min_stock_threshold:
+                continue
+            lots = (StockLot.query.join(StockLocation)
+                    .filter(StockLot.catalog_item_id == setting.catalog_item_id,
+                            StockLocation.lab_id == setting.lab_id,
+                            StockLot.qty_on_hand > 0)
+                    .order_by(case((StockLot.expiry_date.is_(None), 1), else_=0),
+                              StockLot.expiry_date.asc(), StockLot.received_at.asc()).all())
+            active_lots = [lot for lot in lots if lot.status == "ACTIVE" and
+                           (lot.expiry_date is None or lot.expiry_date > today)]
+            expiry_lots = [lot for lot in lots if lot.expiry_date]
+            future_expiries = [lot.expiry_date for lot in expiry_lots if lot.expiry_date > today]
+            nearest_expiry = min(future_expiries or [lot.expiry_date for lot in expiry_lots], default=None)
+            days_to_expiry = (nearest_expiry - today).days if nearest_expiry else None
+            is_expiring = any(lot.status == "ACTIVE" and lot.expiry_date and
+                              today < lot.expiry_date <= today + timedelta(days=30) for lot in lots)
+            is_expired = any(lot.expiry_date and lot.expiry_date <= today for lot in lots)
+            is_out = quantity <= 0
+            target = setting.par_level if setting.par_level > 0 else setting.min_stock_threshold
+            location_lot = active_lots[0] if active_lots else (lots[0] if lots else None)
+            records.append({
+                "lab": setting.lab, "setting": setting, "item": setting.catalog_item,
+                "quantity": quantity, "lots": lots, "location_lot": location_lot,
+                "expiry": nearest_expiry, "days_to_expiry": days_to_expiry,
+                "is_expiring": is_expiring, "is_expired": is_expired,
+                "is_out": is_out,
+                "critical": bool(setting.critical or is_out),
+                "suggested": max(0, target - quantity),
+            })
+        return records
+
     # ----- Dashboard ---------------------------------------------------------
     @app.route("/")
     @login_required
     def index():
+        if current_user.role == "stock_staff":
+            return redirect(url_for("stock_dashboard"))
         if current_user.role == "admin" and not session.get("lab_id"):
             return redirect(url_for("lab_selection"))
         lab = get_current_lab()
@@ -567,6 +844,601 @@ def register_routes(app):
             cat_counts=cat_counts,
             categories=CATEGORIES,
         )
+
+    @app.route("/stock-dashboard")
+    @role_required("admin", "stock_staff")
+    def stock_dashboard():
+        mark_expired_lots()
+        db.session.commit()
+        labs = Lab.query.filter_by(is_active=True).order_by(Lab.sort_order, Lab.name).all()
+        today = date.today()
+        month_start = today.replace(day=1)
+        chart_months = []
+        for offset in range(5, -1, -1):
+            month_index = month_start.year * 12 + month_start.month - 1 - offset
+            year, month = divmod(month_index, 12)
+            chart_months.append(date(year, month + 1, 1))
+        since = chart_months[0]
+        selected_lab_id = request.args.get("lab_id", type=int)
+        lab_ids = {lab.id for lab in labs}
+        if selected_lab_id not in lab_ids:
+            selected_lab_id = None
+        units = [row[0] for row in db.session.query(StockCatalogItem.unit).filter(
+            StockCatalogItem.is_active.is_(True)).distinct().order_by(StockCatalogItem.unit).all()]
+        selected_unit = request.args.get("unit", "count")
+        if selected_unit != "count" and selected_unit not in units:
+            selected_unit = "count"
+        rows = []
+        for lab in labs:
+            settings = (LabStockSetting.query.join(StockCatalogItem, LabStockSetting.catalog_item_id == StockCatalogItem.id)
+                        .filter(LabStockSetting.lab_id == lab.id, StockCatalogItem.is_active.is_(True)).all())
+            low = out = 0
+            for setting in settings:
+                balance = stock_balance(setting.catalog_item_id, lab.id)
+                if balance <= 0:
+                    out += 1
+                elif setting.min_stock_threshold > 0 and balance < setting.min_stock_threshold:
+                    low += 1
+            lab_lots = (StockLot.query.join(StockLocation)
+                        .filter(StockLocation.lab_id == lab.id, StockLot.qty_on_hand > 0).all())
+            near_expiry = len({lot.catalog_item_id for lot in lab_lots if lot.status == "ACTIVE" and lot.expiry_date
+                               and today < lot.expiry_date <= today + timedelta(days=30)})
+            expired = len({lot.catalog_item_id for lot in lab_lots if lot.expiry_date and lot.expiry_date <= today})
+            tracked_items = {setting.catalog_item_id for setting in settings}
+            tracked_items.update(lot.catalog_item_id for lot in lab_lots)
+            rows.append({
+                "lab": lab,
+                "total": len(tracked_items),
+                "low": low,
+                "out": out,
+                "expired": expired,
+                "expiring": near_expiry,
+            })
+        all_lots = StockLot.query.filter(StockLot.qty_on_hand > 0).all()
+        expiry_keys = {(lot.catalog_item_id, lot.location.lab_id) for lot in all_lots
+                       if lot.expiry_date and lot.expiry_date <= today}
+        near_expiry_keys = {(lot.catalog_item_id, lot.location.lab_id) for lot in all_lots
+                            if lot.status == "ACTIVE" and lot.expiry_date
+                            and today < lot.expiry_date <= today + timedelta(days=30)}
+        monthly = {month.strftime("%Y-%m"): {"month": month.strftime("%b"), "received": 0.0, "issued": 0.0}
+                   for month in chart_months}
+        ledger = (StockLedger.query.join(StockLot, StockLedger.lot_id == StockLot.id)
+                  .join(StockCatalogItem, StockLot.catalog_item_id == StockCatalogItem.id)
+                  .filter(StockLedger.created_at >= datetime.combine(since, datetime.min.time())))
+        if selected_unit != "count":
+            ledger = ledger.filter(StockCatalogItem.unit == selected_unit)
+        if selected_lab_id:
+            ledger = ledger.filter(StockLedger.destination_lab_id == selected_lab_id)
+            received_actions, issued_actions = {"TRANSFER_IN"}, {"USE"}
+        else:
+            received_actions, issued_actions = {"RECEIVE"}, {"ISSUE"}
+        for entry in ledger.all():
+            bucket = monthly.get(entry.created_at.strftime("%Y-%m"))
+            if bucket is None:
+                continue
+            if entry.action_type in received_actions:
+                bucket["received"] += abs(entry.qty_delta) if selected_unit != "count" else 1
+            if entry.action_type in issued_actions:
+                bucket["issued"] += abs(entry.qty_delta) if selected_unit != "count" else 1
+        trend = list(monthly.values())
+        chart_max = max([entry["received"] for entry in trend] + [entry["issued"] for entry in trend] + [1])
+        chart_max = max(5, ((int(chart_max) + 4) // 5) * 5)
+        def chart_points(field):
+            return " ".join(f"{55 + index * 155},{164 - (entry[field] / chart_max) * 120:.1f}"
+                            for index, entry in enumerate(trend))
+        return render_template(
+            "stock_dashboard.html", lab_rows=rows, trend=trend,
+            total_items=StockCatalogItem.query.filter_by(is_active=True).count(),
+            total_low=sum(row["low"] for row in rows),
+            total_expired=len(expiry_keys),
+            total_expiring=len(near_expiry_keys),
+            total_out=sum(row["out"] for row in rows),
+            chart_max=chart_max, received_points=chart_points("received"),
+            issued_points=chart_points("issued"), labs=labs,
+            selected_lab_id=selected_lab_id,
+            units=units, selected_unit=selected_unit,
+        )
+
+    @app.route("/stock-report.csv")
+    @role_required("admin", "stock_staff")
+    def stock_report():
+        lab_id = request.args.get("lab_id", type=int)
+        query = (StockLot.query.join(StockCatalogItem, StockLot.catalog_item_id == StockCatalogItem.id)
+                 .join(StockLocation, StockLot.location_id == StockLocation.id)
+                 .filter(StockCatalogItem.is_active.is_(True), StockLot.qty_on_hand > 0))
+        if lab_id and Lab.query.filter_by(id=lab_id, is_active=True).first():
+            query = query.filter(StockLocation.lab_id == lab_id)
+        output = StringIO()
+        writer = csv.writer(output)
+        writer.writerow(["Lab / Store", "SKU", "Item", "Category", "Lot", "Quantity", "Unit", "Status", "Expiry", "Storage location"])
+        lots = query.order_by(StockLocation.lab_id, StockCatalogItem.name, StockLot.expiry_date).all()
+        represented = set()
+        for lot in lots:
+            location = lot.location
+            represented.add((lot.catalog_item_id, location.lab_id))
+            writer.writerow([location.lab.name if location.lab else "Central Store", lot.catalog_item.sku,
+                             lot.catalog_item.name, lot.catalog_item.category, lot.lot_number,
+                             lot.qty_on_hand, lot.catalog_item.unit, lot.status,
+                             lot.expiry_date.isoformat() if lot.expiry_date else "No expiry", location.name])
+        settings_query = LabStockSetting.query.join(Lab, LabStockSetting.lab_id == Lab.id).filter(Lab.is_active.is_(True))
+        if lab_id and Lab.query.filter_by(id=lab_id, is_active=True).first():
+            settings_query = settings_query.filter(LabStockSetting.lab_id == lab_id)
+        settings = settings_query.all()
+        for setting in settings:
+            key = (setting.catalog_item_id, setting.lab_id)
+            if key not in represented:
+                writer.writerow([setting.lab.name, setting.catalog_item.sku, setting.catalog_item.name,
+                                 setting.catalog_item.category, "", 0, setting.catalog_item.unit,
+                                 "OUT OF STOCK", "", "Lab Store"])
+        log_audit("EXPORT", "StockLot", None)
+        db.session.commit()
+        return send_file(BytesIO(output.getvalue().encode("utf-8-sig")), mimetype="text/csv",
+                         as_attachment=True, download_name="cross_lab_stock_report.csv")
+
+    @app.route("/stock-movements.csv")
+    @role_required("admin", "stock_staff")
+    def stock_movement_report():
+        lab_id = request.args.get("lab_id", type=int)
+        query = (StockLedger.query.join(StockLot, StockLedger.lot_id == StockLot.id)
+                 .join(StockCatalogItem, StockLot.catalog_item_id == StockCatalogItem.id)
+                 .filter(StockLedger.created_at >= datetime.utcnow() - timedelta(days=365)))
+        if lab_id and Lab.query.filter_by(id=lab_id, is_active=True).first():
+            query = query.filter(StockLedger.destination_lab_id == lab_id)
+        query = query.order_by(StockLedger.created_at.desc(), StockLedger.id.desc())
+        output = StringIO()
+        writer = csv.writer(output)
+        writer.writerow(["Date", "Action", "Lab", "SKU", "Item", "Lot", "Qty Delta", "Unit", "Recipient", "Reference", "Reason", "Recorded By"])
+        for entry in query.all():
+            writer.writerow([entry.created_at.isoformat(), entry.action_type,
+                             entry.destination_lab.name if entry.destination_lab else "Central Store",
+                             entry.lot.catalog_item.sku, entry.lot.catalog_item.name,
+                             entry.lot.lot_number, entry.qty_delta, entry.lot.catalog_item.unit,
+                             entry.issued_to or "", entry.reference or "", entry.reason_code or "",
+                             entry.performed_by.username if entry.performed_by else ""])
+        log_audit("EXPORT", "StockLedger", None)
+        db.session.commit()
+        return send_file(BytesIO(output.getvalue().encode("utf-8-sig")), mimetype="text/csv",
+                         as_attachment=True, download_name="cross_lab_stock_movements_12_months.csv")
+
+    @app.route("/stock-report/<report_kind>.csv")
+    @role_required("admin", "stock_staff")
+    def stock_named_report(report_kind):
+        if report_kind not in {"lacking", "distribution", "expiry-waste"}:
+            abort(404)
+        lab_id = request.args.get("lab_id", type=int)
+        if lab_id and not Lab.query.filter_by(id=lab_id, is_active=True).first():
+            lab_id = None
+        headers, rows = stock_report_rows(report_kind, lab_id)
+        output = StringIO()
+        writer = csv.writer(output)
+        writer.writerow(headers)
+        writer.writerows(rows)
+        log_audit("EXPORT", "StockReport", None, after={"type": report_kind, "lab_id": lab_id})
+        db.session.commit()
+        return send_file(BytesIO(output.getvalue().encode("utf-8-sig")), mimetype="text/csv",
+                         as_attachment=True, download_name=f"stock_{report_kind}_report.csv")
+
+    @app.route("/stock-report/print/<report_kind>")
+    @role_required("admin", "stock_staff")
+    def stock_print_report(report_kind):
+        titles = {"position": "Current Stock Position", "distribution": "Lab Distribution / Issue History",
+                  "lacking": "Lacking Items / Requisition List", "expiry-waste": "Expiry / Wastage Report"}
+        if report_kind not in titles:
+            abort(404)
+        lab_id = request.args.get("lab_id", type=int)
+        if report_kind == "position":
+            headers = ["Lab / Store", "SKU", "Item", "Lot", "Quantity", "Unit", "Status", "Expiry"]
+            lots = (StockLot.query.join(StockCatalogItem, StockLot.catalog_item_id == StockCatalogItem.id)
+                    .join(StockLocation, StockLot.location_id == StockLocation.id)
+                    .filter(StockCatalogItem.is_active.is_(True), StockLot.qty_on_hand > 0))
+            if lab_id and Lab.query.filter_by(id=lab_id, is_active=True).first():
+                lots = lots.filter(StockLocation.lab_id == lab_id)
+            rows = [[lot.location.lab.name if lot.location.lab else "Central Store", lot.catalog_item.sku,
+                     lot.catalog_item.name, lot.lot_number, lot.qty_on_hand, lot.catalog_item.unit,
+                     lot.status, lot.expiry_date.isoformat() if lot.expiry_date else "No expiry"]
+                    for lot in lots.order_by(StockLocation.lab_id, StockCatalogItem.name).all()]
+            represented = {(lot.catalog_item_id, lot.location.lab_id)
+                           for lot in lots.order_by(StockLocation.lab_id, StockCatalogItem.name).all()}
+            for setting in LabStockSetting.query.join(Lab, LabStockSetting.lab_id == Lab.id).filter(Lab.is_active.is_(True)).all():
+                key = (setting.catalog_item_id, setting.lab_id)
+                if key not in represented and (not lab_id or lab_id == setting.lab_id):
+                    rows.append([setting.lab.name, setting.catalog_item.sku, setting.catalog_item.name,
+                                 "", 0, setting.catalog_item.unit, "OUT OF STOCK", ""])
+        else:
+            headers, rows = stock_report_rows(report_kind, lab_id)
+        return render_template("stock_print_report.html", title=titles[report_kind], headers=headers,
+                               rows=rows, generated_at=datetime.now())
+
+    @app.route("/stock-lacking")
+    @role_required("admin", "stock_staff")
+    def stock_lacking():
+        mark_expired_lots()
+        db.session.commit()
+        labs = Lab.query.filter_by(is_active=True).order_by(Lab.sort_order, Lab.name).all()
+        lab_id = request.args.get("lab_id", type=int)
+        if lab_id not in {lab.id for lab in labs}:
+            lab_id = None
+        term = request.args.get("q", "").strip()
+        alert_filter = request.args.get("alert", "below_min")
+        if alert_filter not in {"below_min", "critical", "expiring", "expired", "out"}:
+            alert_filter = "below_min"
+        records = stock_lacking_records(lab_id=lab_id, term=term)
+        total_lines = len(records)
+        critical_count = sum(1 for row in records if row["critical"])
+        expiring_count = sum(1 for row in records if row["is_expiring"])
+        estimated_reorder = sum(row["suggested"] for row in records)
+        if alert_filter == "critical":
+            records = [row for row in records if row["critical"]]
+        elif alert_filter == "out":
+            records = [row for row in records if row["is_out"]]
+        elif alert_filter == "expiring":
+            records = [row for row in records if row["is_expiring"]]
+        elif alert_filter == "expired":
+            records = [row for row in records if row["is_expired"]]
+        recent_issues = StockLedger.query.filter_by(action_type="ISSUE")
+        if lab_id:
+            recent_issues = recent_issues.filter_by(destination_lab_id=lab_id)
+        recent_issues = recent_issues.order_by(StockLedger.created_at.desc()).limit(50).all()
+        return render_template(
+            "stock_lacking.html", labs=labs, lab_id=lab_id, term=term,
+            alert_filter=alert_filter, rows=records, recent_issues=recent_issues,
+            today=date.today(), total_lines=total_lines,
+            critical_count=critical_count, expiring_count=expiring_count,
+            estimated_reorder=estimated_reorder,
+        )
+
+    @app.route("/stock-inventory")
+    @role_required("admin", "stock_staff")
+    def stock_inventory():
+        mark_expired_lots()
+        db.session.commit()
+        labs = Lab.query.filter_by(is_active=True).order_by(Lab.sort_order, Lab.name).all()
+        lab_id = request.args.get("lab_id", type=int)
+        if lab_id not in {lab.id for lab in labs}:
+            lab_id = None
+        term = request.args.get("q", "").strip()
+        status = request.args.get("status", "")
+        if status not in {"all", "low", "out", "expired", "expiring"}:
+            status = "all"
+        action = request.args.get("action", "")
+        if action not in {"receive", "issue"}:
+            action = ""
+        if term:
+            query = query.filter(db.or_(Item.name.ilike(f"%{term}%"), Item.inventory_id.ilike(f"%{term}%")))
+        catalog_query = StockCatalogItem.query.filter_by(is_active=True)
+        if term:
+            catalog_query = catalog_query.filter(db.or_(StockCatalogItem.name.ilike(f"%{term}%"),
+                                                         StockCatalogItem.sku.ilike(f"%{term}%")))
+        catalogs = catalog_query.order_by(StockCatalogItem.name).limit(1000).all()
+        settings_by_item = {}
+        for setting in LabStockSetting.query.all():
+            settings_by_item.setdefault(setting.catalog_item_id, {})[setting.lab_id] = setting
+        lots_by_item_lab = {}
+        all_lots = (StockLot.query.join(StockLocation).filter(StockLot.qty_on_hand > 0)
+                    .order_by(StockLot.expiry_date, StockLot.received_at).all())
+        for lot in all_lots:
+            key = (lot.catalog_item_id, lot.location.lab_id)
+            lots_by_item_lab.setdefault(key, []).append(lot)
+        rows = []
+        for catalog in catalogs:
+            lab_ids = {lab.id for lab in labs}
+            if lab_id:
+                lab_ids = {lab_id}
+            elif (catalog.id, None) in lots_by_item_lab:
+                lab_ids.add(None)
+            for scoped_lab_id in sorted(lab_ids, key=lambda value: value or 0):
+                settings = settings_by_item.get(catalog.id, {})
+                lots = lots_by_item_lab.get((catalog.id, scoped_lab_id), [])
+                if scoped_lab_id not in settings and not lots:
+                    continue
+                available_lots = [lot for lot in lots if lot.status == "ACTIVE" and
+                                  (lot.expiry_date is None or lot.expiry_date > date.today())]
+                qty = sum(lot.qty_on_hand for lot in available_lots)
+                setting = settings.get(scoped_lab_id)
+                threshold = setting.min_stock_threshold if setting else 0
+                par_level = setting.par_level if setting else 0
+                is_out = qty <= 0 and setting is not None
+                is_low = threshold > 0 and qty < threshold
+                is_expired = any(lot.expiry_date and lot.expiry_date <= date.today() for lot in lots)
+                is_expiring = any(lot.status == "ACTIVE" and lot.expiry_date and
+                                  date.today() < lot.expiry_date <= date.today() + timedelta(days=30) for lot in lots)
+                if status == "low" and not is_low:
+                    continue
+                if status == "out" and not is_out:
+                    continue
+                if status == "expired" and not is_expired:
+                    continue
+                if status == "expiring" and not is_expiring:
+                    continue
+                rows.append({"item": catalog,
+                             "lab": db.session.get(Lab, scoped_lab_id) if scoped_lab_id else None,
+                             "quantity": qty, "threshold": threshold, "par_level": par_level,
+                             "suggested": max(0, par_level - qty), "lots": lots,
+                             "is_out": is_out, "is_low": is_low,
+                             "is_expired": is_expired, "is_expiring": is_expiring})
+        recent_issues = StockLedger.query.filter_by(action_type="ISSUE")
+        if lab_id:
+            recent_issues = recent_issues.filter_by(destination_lab_id=lab_id)
+        recent_issues = (recent_issues.order_by(StockLedger.created_at.desc())
+                         .limit(50).all())
+        return render_template("stock_inventory.html", labs=labs, rows=rows, selected_lab=lab_id,
+                               term=term, action=action, status=status, today=date.today(),
+                               recent_issues=recent_issues)
+
+    @app.route("/stock/receive", methods=["GET", "POST"])
+    @role_required("admin", "stock_staff")
+    def stock_receive():
+        catalog = StockCatalogItem.query.filter_by(is_active=True).order_by(StockCatalogItem.name).all()
+        locations = StockLocation.query.filter_by(lab_id=None, is_active=True).order_by(StockLocation.name).all()
+        selected_item_id = request.values.get("catalog_item_id", type=int)
+        if selected_item_id not in {item.id for item in catalog}:
+            selected_item_id = None
+        new_item_mode = False
+        new_item_values = {}
+        if request.method == "POST":
+            try:
+                if request.form.get("create_catalog_item") == "on":
+                    new_item_mode = True
+                    new_item_values = {
+                        "name": (request.form.get("new_name") or "").strip(),
+                        "sku": (request.form.get("new_sku") or "").strip(),
+                        "barcode": (request.form.get("new_barcode") or "").strip(),
+                        "manufacturer": (request.form.get("new_manufacturer") or "").strip(),
+                        "description": (request.form.get("new_description") or "").strip(),
+                        "pack_size": (request.form.get("new_pack_size") or "").strip(),
+                        "category": (request.form.get("new_category") or "").strip(),
+                        "unit": (request.form.get("new_unit") or "").strip(),
+                        "source_url": (request.form.get("new_product_source") or "").strip(),
+                    }
+                    if request.form.get("verify_new_item") != "on":
+                        raise ValueError("Review and confirm the product details before adding it to the catalog.")
+                    if not new_item_values["name"] or not new_item_values["sku"] or not new_item_values["unit"]:
+                        raise ValueError("Confirm the product name, SKU, and unit before receiving it.")
+                    if new_item_values["category"] not in CATEGORIES:
+                        raise ValueError("Choose a valid item category before receiving it.")
+                    if (len(new_item_values["name"]) > 200 or len(new_item_values["sku"]) > 64 or
+                            len(new_item_values["barcode"]) > 128 or
+                            len(new_item_values["manufacturer"]) > 160 or
+                            len(new_item_values["description"]) > 4000 or
+                            len(new_item_values["pack_size"]) > 120 or len(new_item_values["unit"]) > 20 or
+                            len(new_item_values["source_url"]) > 500):
+                        raise ValueError("Keep product details within the allowed field lengths.")
+                    duplicate = StockCatalogItem.query.filter(
+                        db.or_(func.lower(StockCatalogItem.sku) == new_item_values["sku"].lower(),
+                               db.and_(new_item_values["barcode"] != "",
+                                       func.lower(StockCatalogItem.barcode) == new_item_values["barcode"].lower())),
+                    ).first()
+                    if duplicate:
+                        if duplicate.is_active:
+                            raise ValueError(f"{duplicate.name} ({duplicate.sku}) is already in the catalog. Select it from Item / SKU instead.")
+                        raise ValueError(f"{duplicate.name} ({duplicate.sku}) is already registered but inactive. Ask an administrator to restore it before receiving stock.")
+                    catalog_item = StockCatalogItem(
+                        name=new_item_values["name"], sku=new_item_values["sku"],
+                        barcode=new_item_values["barcode"] or None,
+                        manufacturer=new_item_values["manufacturer"] or None,
+                        description=new_item_values["description"] or None,
+                        pack_size=new_item_values["pack_size"] or None,
+                        product_source_url=new_item_values["source_url"] or None,
+                        category=new_item_values["category"], unit=new_item_values["unit"],
+                    )
+                    db.session.add(catalog_item)
+                    db.session.flush()
+                else:
+                    catalog_item = StockCatalogItem.query.filter_by(
+                        id=request.form.get("catalog_item_id", type=int), is_active=True
+                    ).first()
+                    if catalog_item is None:
+                        raise ValueError("Scan or select an active catalog item before receiving stock.")
+                expiry_raw = (request.form.get("expiry_date") or "").strip()
+                expiry = date.fromisoformat(expiry_raw) if expiry_raw else None
+                lot = record_receipt(
+                    catalog_item_id=catalog_item.id,
+                    location_id=request.form.get("location_id", type=int),
+                    lot_number=request.form.get("lot_number"), expiry_date=expiry,
+                    quantity=request.form.get("quantity", type=float),
+                    supplier=request.form.get("supplier"), delivery_note=request.form.get("delivery_note"),
+                    actor_id=current_user.id,
+                )
+                if new_item_mode:
+                    log_audit("CREATE", "StockCatalogItem", catalog_item.id,
+                              after={"sku": catalog_item.sku, "barcode": catalog_item.barcode,
+                                     "source_url": catalog_item.product_source_url})
+                log_audit("RECEIVE", "StockLot", lot.id)
+                db.session.commit()
+                flash("New item added to the catalog and delivery received." if new_item_mode else
+                      "Delivery received and added to stock.", "success")
+                return redirect(url_for("stock_inventory"))
+            except (ValueError, TypeError) as exc:
+                db.session.rollback()
+                flash(str(exc) or "Check the delivery details.", "error")
+            except SQLAlchemyError:
+                db.session.rollback()
+                flash("The catalog item or delivery could not be saved. Check for a duplicate code and try again.", "error")
+        return render_template("stock_receive.html", catalog=catalog, locations=locations,
+                               selected_item_id=selected_item_id, new_item_mode=new_item_mode,
+                               new_item_values=new_item_values, categories=CATEGORIES)
+
+    @app.route("/api/stock/product-draft", methods=["POST"])
+    @role_required("admin", "stock_staff")
+    def stock_product_draft():
+        from product_lookup import ProductPageLookupError, fetch_product_page_draft
+
+        payload = request.get_json(silent=True) or {}
+        source_url = (payload.get("url") or "").strip()
+        code = (payload.get("code") or "").strip()
+        try:
+            product = fetch_product_page_draft(source_url, code=code)
+        except ProductPageLookupError as exc:
+            return {"found": False, "message": str(exc)}, 422
+        return {"found": True, "product": product}
+
+    @app.route("/stock/catalog/new", defaults={"catalog_item_id": None}, methods=["GET", "POST"])
+    @app.route("/stock/catalog/<int:catalog_item_id>/edit", methods=["GET", "POST"])
+    @role_required("admin")
+    def stock_catalog_new(catalog_item_id):
+        labs = Lab.query.filter_by(is_active=True).order_by(Lab.sort_order, Lab.name).all()
+        catalog = (StockCatalogItem.query.filter_by(id=catalog_item_id, is_active=True).first_or_404()
+                   if catalog_item_id else None)
+        if request.method == "POST":
+            sku = (request.form.get("sku") or "").strip()
+            barcode = (request.form.get("barcode") or "").strip()
+            manufacturer = (request.form.get("manufacturer") or "").strip()
+            description = (request.form.get("description") or "").strip()
+            pack_size = (request.form.get("pack_size") or "").strip()
+            product_source_url = (request.form.get("product_source_url") or "").strip()
+            name = (request.form.get("name") or "").strip()
+            category = (request.form.get("category") or "").strip()
+            unit = (request.form.get("unit") or "").strip()
+            if not sku or not name or not category or not unit:
+                flash("SKU, item name, category, and unit are required.", "error")
+            elif (category not in CATEGORIES or len(sku) > 64 or len(unit) > 20 or len(barcode) > 128 or
+                  len(manufacturer) > 160 or len(description) > 4000 or len(pack_size) > 120 or
+                  len(product_source_url) > 500):
+                flash("Choose a valid category and keep SKU, barcode, manufacturer, and unit within their length limits.", "error")
+            elif StockCatalogItem.query.filter(func.lower(StockCatalogItem.sku) == sku.lower(),
+                                               StockCatalogItem.id != (catalog.id if catalog else -1)).first():
+                flash("That SKU already exists.", "error")
+            elif barcode and StockCatalogItem.query.filter(
+                    func.lower(StockCatalogItem.barcode) == barcode.lower(),
+                    StockCatalogItem.id != (catalog.id if catalog else -1)).first():
+                flash("That barcode is already assigned to another catalog item.", "error")
+            else:
+                if catalog is None:
+                    catalog = StockCatalogItem(sku=sku, barcode=barcode or None,
+                                               manufacturer=manufacturer or None, name=name,
+                                               description=description or None, pack_size=pack_size or None,
+                                               product_source_url=product_source_url or None,
+                                               category=category, unit=unit)
+                    db.session.add(catalog)
+                    db.session.flush()
+                else:
+                    catalog.sku, catalog.name = sku, name
+                    catalog.category, catalog.unit = category, unit
+                    catalog.barcode = barcode or None
+                    catalog.manufacturer = manufacturer or None
+                    catalog.description = description or None
+                    catalog.pack_size = pack_size or None
+                    catalog.product_source_url = product_source_url or None
+                try:
+                    for lab in labs:
+                        minimum = float(request.form.get(f"min_{lab.id}") or 0)
+                        par = float(request.form.get(f"par_{lab.id}") or 0)
+                        if minimum < 0 or par < 0:
+                            raise ValueError("Lab stock thresholds cannot be negative.")
+                        setting = LabStockSetting.query.filter_by(lab_id=lab.id, catalog_item_id=catalog.id).first()
+                        if setting is None:
+                            setting = LabStockSetting(lab_id=lab.id, catalog_item_id=catalog.id)
+                            db.session.add(setting)
+                        setting.min_stock_threshold, setting.par_level = minimum, par
+                        setting.critical = request.form.get(f"critical_{lab.id}") == "on"
+                    log_audit("UPDATE" if catalog_item_id else "CREATE", "StockCatalogItem", catalog.id)
+                    db.session.commit()
+                    flash("Catalog item saved.", "success")
+                    return redirect(url_for("stock_inventory"))
+                except (ValueError, TypeError) as exc:
+                    db.session.rollback()
+                    flash(str(exc), "error")
+        settings = {setting.lab_id: setting for setting in catalog.lab_settings} if catalog else {}
+        return render_template("stock_catalog_form.html", labs=labs, categories=CATEGORIES,
+                               catalog=catalog, settings=settings)
+
+    @app.route("/stock/issue", methods=["GET", "POST"])
+    @role_required("admin", "stock_staff")
+    def stock_issue():
+        catalog = StockCatalogItem.query.filter_by(is_active=True).order_by(StockCatalogItem.name).all()
+        labs = Lab.query.filter_by(is_active=True).order_by(Lab.sort_order, Lab.name).all()
+        selected_item_id = request.values.get("catalog_item_id", type=int)
+        if selected_item_id not in {item.id for item in catalog}:
+            selected_item_id = None
+        selected_lab_id = request.values.get("destination_lab_id", type=int)
+        if selected_lab_id not in {lab.id for lab in labs}:
+            selected_lab_id = None
+        requested_quantity = request.values.get("quantity", type=float)
+        if requested_quantity is not None and requested_quantity <= 0:
+            requested_quantity = None
+        if request.method == "POST":
+            try:
+                issue_rows = issue_fefo(
+                    catalog_item_id=request.form.get("catalog_item_id", type=int),
+                    destination_lab_id=request.form.get("destination_lab_id", type=int),
+                    issued_to=request.form.get("issued_to"),
+                    quantity=request.form.get("quantity", type=float),
+                    reference=request.form.get("reference"), actor_id=current_user.id,
+                )
+                db.session.flush()
+                for entry in issue_rows:
+                    log_audit("STOCK_ISSUE", "StockLedger", entry.id,
+                              after={"lot_id": entry.lot_id, "qty_delta": entry.qty_delta})
+                db.session.commit()
+                flash(f"Issued stock using {len(issue_rows) // 2} FEFO lot allocation(s).", "success")
+                return redirect(url_for("stock_inventory", lab_id=request.form.get("destination_lab_id", type=int)))
+            except (StockOperationError, ValueError, TypeError) as exc:
+                db.session.rollback()
+                flash(str(exc) or "Check the issue details.", "error")
+            except SQLAlchemyError:
+                db.session.rollback()
+                flash("The stock issue could not be saved safely. Refresh and try again.", "error")
+        return render_template("stock_issue.html", catalog=catalog, labs=labs,
+                               selected_item_id=selected_item_id, selected_lab_id=selected_lab_id,
+                               requested_quantity=requested_quantity)
+
+    @app.route("/api/stock/lookup-code")
+    @role_required("admin", "stock_staff")
+    def stock_code_lookup():
+        code = (request.args.get("code") or "").strip()
+        if not code or len(code) > 256:
+            return {"found": False, "message": "Scan or enter a barcode, QR value, or SKU."}, 400
+        catalog = StockCatalogItem.query.filter(
+            StockCatalogItem.is_active.is_(True),
+            db.or_(func.lower(StockCatalogItem.barcode) == code.lower(),
+                   func.lower(StockCatalogItem.sku) == code.lower()),
+        ).first()
+        if catalog is None:
+            return {"found": False,
+                    "message": "No catalog item matches that code. Check the item barcode or select it manually."}, 404
+        return {"found": True, "id": catalog.id, "sku": catalog.sku,
+                "barcode": catalog.barcode, "name": catalog.name, "unit": catalog.unit}
+
+    @app.route("/api/stock/<int:catalog_item_id>/availability")
+    @role_required("admin", "stock_staff")
+    def stock_availability(catalog_item_id):
+        from stock_services import active_lots_query
+        catalog = StockCatalogItem.query.filter_by(id=catalog_item_id, is_active=True).first_or_404()
+        lots = (active_lots_query(catalog.id, None)
+                .order_by(case((StockLot.expiry_date.is_(None), 1), else_=0),
+                          StockLot.expiry_date.asc(), StockLot.received_at.asc(), StockLot.id.asc()).all())
+        return {
+            "sku": catalog.sku,
+            "unit": catalog.unit,
+            "available": sum(lot.qty_on_hand for lot in lots),
+            "lots": [{"lot": lot.lot_number, "quantity": lot.qty_on_hand,
+                      "expiry": lot.expiry_date.isoformat() if lot.expiry_date else "No expiry",
+                      "location": lot.location.name} for lot in lots],
+        }
+
+    @app.route("/stock/lots/<int:lot_id>/action", methods=["POST"])
+    @role_required("admin", "stock_staff")
+    def stock_lot_action(lot_id):
+        action = request.form.get("action", "")
+        reason = request.form.get("reason_code", "").strip()
+        allowed_reasons = {"EXPIRED", "DAMAGED", "CONTAMINATED", "RECALLED", "OTHER",
+                           "COUNT_GAIN", "COUNT_LOSS", "DATA_CORRECTION"}
+        if action in {"WASTE", "ADJUST"} and reason not in allowed_reasons:
+            flash("Choose a valid reason for the stock change.", "error")
+            return redirect(request.referrer or url_for("stock_inventory"))
+        try:
+            lot = change_lab_lot(
+                lot_id=lot_id, action=action,
+                quantity=request.form.get("quantity", type=float), actor_id=current_user.id,
+                reason_code=reason or None, reference=request.form.get("reference"),
+            )
+            log_audit(f"STOCK_{action}", "StockLedger", lot.id)
+            db.session.commit()
+            flash(f"{action.title()} recorded for lot {lot.lot_number}.", "success")
+        except (StockOperationError, ValueError, TypeError) as exc:
+            db.session.rollback()
+            flash(str(exc) or "Check the stock action details.", "error")
+        return redirect(request.referrer or url_for("stock_inventory"))
 
     @app.route("/expiry")
     @login_required
@@ -999,6 +1871,16 @@ def register_routes(app):
             flash("Please check the form values.", "error")
             return redirect(url_for("item_detail", item_id=item.id))
 
+        if current_user.role == "stock_staff":
+            if form.trans_type.data not in {"RECEIVE", "ISSUE / USE"}:
+                abort(403)
+            if not (form.trans_ref.data or "").strip():
+                flash("Enter a delivery or receiving lab reference.", "error")
+                return redirect(url_for("item_detail", item_id=item.id))
+            if form.trans_type.data == "ISSUE / USE" and item.expiry_status == "EXPIRED":
+                flash("Expired stock cannot be issued. Quarantine it and contact the laboratory.", "error")
+                return redirect(url_for("item_detail", item_id=item.id))
+
         qty_in = form.qty_in.data or 0.0
         qty_out = form.qty_out.data or 0.0
         if form.trans_type.data == "ADJUSTMENT OUT" and qty_in > 0 and qty_out == 0:
@@ -1156,6 +2038,31 @@ def register_routes(app):
                .order_by(Transaction.entry_date.desc())
                .limit(300).all())
         return render_template("transactions.html", txs=txs)
+
+    # ----- User accounts -----------------------------------------------------
+    @app.route("/users", methods=["GET", "POST"])
+    @role_required("admin")
+    def users():
+        form = UserForm()
+        if form.validate_on_submit():
+            username = form.username.data.strip()
+            password = form.password.data or ""
+            if User.query.filter(func.lower(User.username) == username.lower()).first():
+                flash("That username is already in use.", "error")
+            elif len(password) < 12:
+                flash("Set a password of at least 12 characters.", "error")
+            else:
+                user = User(username=username, full_name=(form.full_name.data or "").strip(),
+                            role=form.role.data, is_active=form.is_active.data)
+                user.set_password(password)
+                db.session.add(user)
+                db.session.flush()
+                log_audit("CREATE", "User", user.id, after={"username": username, "role": user.role})
+                db.session.commit()
+                flash(f"Login created for {username}.", "success")
+                return redirect(url_for("users"))
+        accounts = User.query.order_by(User.role, User.username).all()
+        return render_template("users.html", form=form, accounts=accounts)
 
     # ----- Import ------------------------------------------------------------
     @app.route("/import", methods=["GET", "POST"])

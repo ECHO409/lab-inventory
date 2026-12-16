@@ -1,0 +1,64 @@
+{% extends "base.html" %}
+{% block title %}Receive Stock — Lab Inventory{% endblock %}
+{% block breadcrumb %}<span class="sep">/</span><a href="{{ url_for('stock_dashboard') }}">Cross-Lab Stock</a><span class="sep">/</span><span>Receive Delivery</span>{% endblock %}
+{% block content %}
+<div class="page-header"><div><h1 class="page-title">Receive Delivery</h1><div class="page-sub">Record supplier delivery details and create an available stock lot.</div></div></div>
+<form method="post" class="card card-pad stock-operation-form">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+    <section class="stock-scan-panel" id="stockCodeScanner" data-item-select="catalog_item_id" data-new-mode="{{ 'true' if new_item_mode else 'false' }}" data-lookup-url="{{ url_for('stock_code_lookup') }}" data-product-draft-url="{{ url_for('stock_product_draft') }}" aria-labelledby="stock-scan-title">
+        <div class="stock-scan-heading"><div><h2 id="stock-scan-title">Scan delivery item</h2><p>We’ll check the stock catalog first. For a new item, search for its product page and review the details before adding it.</p></div><button class="btn btn-secondary" type="button" id="start-stock-camera">Use camera</button></div>
+        <div class="stock-scan-controls"><label class="sr-only" for="stock-code-input">Barcode, QR value, or SKU</label><input id="stock-code-input" class="item-control" type="text" inputmode="text" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="Scan or type barcode, QR value, or SKU"><button class="btn btn-primary" type="button" id="lookup-stock-code">Find item</button></div>
+        <p class="stock-scan-status" id="stock-scan-status" role="status" aria-live="polite">A USB barcode scanner can type here and press Enter.</p>
+        <div class="stock-product-search" id="stock-product-search" hidden>
+            <p>This code is not in the catalog yet. Search Google, open the manufacturer or supplier product page, then paste that page link below.</p>
+            <a class="btn btn-secondary" id="search-stock-google" href="#" target="_blank" rel="noopener noreferrer">Search Google for this code</a>
+            <div class="stock-product-url-row"><label for="stock-product-url">Product page URL</label><div><input id="stock-product-url" class="item-control" type="url" inputmode="url" placeholder="https://manufacturer.example/product" autocomplete="url"><button class="btn btn-primary" id="read-stock-product" type="button">Read product details</button></div></div>
+        </div>
+        <div class="stock-camera-panel" id="stock-camera-panel" hidden><video id="stock-camera-video" playsinline muted></video><button class="btn btn-secondary" type="button" id="stop-stock-camera">Stop camera</button></div>
+    </section>
+    <input type="hidden" id="create-catalog-item" name="create_catalog_item" value="{{ 'on' if new_item_mode else '' }}">
+    <div class="stock-form-grid">
+        <div><label for="catalog_item_id">Item / SKU</label><select id="catalog_item_id" name="catalog_item_id" class="item-control" required><option value="">Select catalog item</option>{% for item in catalog %}<option value="{{ item.id }}" {% if selected_item_id == item.id %}selected{% endif %}>{{ item.sku }} — {{ item.name }} ({{ item.unit }})</option>{% endfor %}</select></div>
+        <div><label for="lot_number">Lot number</label><input id="lot_number" name="lot_number" class="item-control" maxlength="120" required></div>
+        <div><label for="quantity">Quantity received</label><input id="quantity" name="quantity" type="number" min="0.000001" step="any" class="item-control" required></div>
+        <div><label for="expiry_date">Expiry date</label><input id="expiry_date" name="expiry_date" type="date" class="item-control"><small>Leave blank for non-expiring items. Expired deliveries are received as expired and cannot be issued.</small></div>
+        <div><label for="location_id">Storage location</label><select id="location_id" name="location_id" class="item-control" required>{% for location in locations %}<option value="{{ location.id }}">{{ location.name }}</option>{% endfor %}</select></div>
+        <div><label for="supplier">Supplier</label><input id="supplier" name="supplier" class="item-control" maxlength="160"></div>
+        <div class="stock-form-wide"><label for="delivery_note">Delivery note / reference</label><input id="delivery_note" name="delivery_note" class="item-control" maxlength="200"></div>
+    </div>
+    <section class="stock-new-item-review" id="stock-new-item-review" {% if not new_item_mode %}hidden{% endif %} aria-labelledby="stock-new-item-title">
+        <h2 id="stock-new-item-title">Review new catalog item</h2>
+        <p class="stock-product-source" id="stock-product-source">{% if new_item_values.get('source_url') %}Product details from <a href="{{ new_item_values.get('source_url') }}" target="_blank" rel="noopener noreferrer">{{ new_item_values.get('source_url') }}</a>{% endif %}</p>
+        <input type="hidden" id="new-product-source" name="new_product_source" value="{{ new_item_values.get('source_url', '') }}">
+        <p class="stock-product-match-warning" id="stock-product-match-warning" hidden>The product page did not confirm this scanned code. Check the match carefully before adding it.</p>
+        <p class="stock-product-description" id="stock-product-description"></p>
+        <fieldset id="stock-new-item-fields" {% if not new_item_mode %}disabled{% endif %}>
+        <div class="stock-form-grid">
+            <div><label for="new_name">Product name</label><input id="new_name" name="new_name" class="item-control" maxlength="200" value="{{ new_item_values.get('name', '') }}" required></div>
+            <div><label for="new_sku">SKU / manufacturer code</label><input id="new_sku" name="new_sku" class="item-control" maxlength="64" value="{{ new_item_values.get('sku', '') }}" required></div>
+            <div><label for="new_barcode">Barcode / GTIN</label><input id="new_barcode" name="new_barcode" class="item-control" maxlength="128" value="{{ new_item_values.get('barcode', '') }}"></div>
+            <div><label for="new_manufacturer">Manufacturer / brand</label><input id="new_manufacturer" name="new_manufacturer" class="item-control" maxlength="160" value="{{ new_item_values.get('manufacturer', '') }}"></div>
+            <div><label for="new_pack_size">Package size / presentation</label><input id="new_pack_size" name="new_pack_size" class="item-control" maxlength="120" value="{{ new_item_values.get('pack_size', '') }}" placeholder="e.g. 500 mL bottle"></div>
+            <div class="stock-form-wide"><label for="new_description">Product description</label><textarea id="new_description" name="new_description" class="item-control" maxlength="4000" rows="3">{{ new_item_values.get('description', '') }}</textarea></div>
+            <div><label for="new_category">Category</label><select id="new_category" name="new_category" class="item-control" required><option value="">Choose category</option>{% for category in categories %}<option value="{{ category }}" {% if new_item_values.get('category') == category %}selected{% endif %}>{{ category }}</option>{% endfor %}</select></div>
+            <div><label for="new_unit">Unit of measure</label><input id="new_unit" name="new_unit" class="item-control" maxlength="20" value="{{ new_item_values.get('unit', 'each') }}" placeholder="each, bottle, box" required></div>
+        </div>
+        <label class="stock-product-confirm"><input type="checkbox" name="verify_new_item" {% if new_item_mode %}checked{% endif %} required> I checked these product details and confirm adding this item to the catalog with this delivery.</label>
+        </fieldset>
+        <button class="btn btn-secondary" type="button" id="use-existing-stock-item">Use an existing catalog item instead</button>
+    </section>
+    {% if not catalog %}<p class="flash flash-warning">No catalog items yet. Scan the delivered product, look up its product page, and confirm it here before receiving.</p>{% endif %}
+    <div class="stock-form-actions"><a href="{{ url_for('stock_inventory') }}" class="btn btn-secondary">Cancel</a><button class="btn btn-primary" id="receive-submit" type="submit">{% if new_item_mode %}Confirm item and record receipt{% else %}Record receipt{% endif %}</button></div>
+</form>
+<script>
+document.getElementById('use-existing-stock-item')?.addEventListener('click', function () {
+    document.getElementById('stock-new-item-review').hidden = true;
+    document.getElementById('create-catalog-item').value = '';
+    const select = document.getElementById('catalog_item_id');
+    select.disabled = false;
+    select.required = true;
+    document.getElementById('receive-submit').textContent = 'Record receipt';
+});
+</script>
+<script src="{{ url_for('static', filename='js/stock-scanner.js') }}" defer></script>
+{% endblock %}

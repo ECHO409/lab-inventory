@@ -82,6 +82,7 @@ class UserForm(FlaskForm):
     role = SelectField("Role", choices=[
         ("viewer", "Viewer"),
         ("technician", "Technician"),
+        ("stock_staff", "Stock Staff"),
         ("admin", "Administrator"),
     ], validators=[DataRequired()])
     password = PasswordField("Password (leave blank to keep current)",

@@ -1,0 +1,25 @@
+{% extends "base.html" %}
+{% block title %}{{ 'Edit' if catalog else 'Add' }} Stock Catalog Item{% endblock %}
+{% block breadcrumb %}<span class="sep">/</span><a href="{{ url_for('stock_inventory') }}">All Lab Stock</a><span class="sep">/</span><span>{{ 'Edit' if catalog else 'New' }} Catalog Item</span>{% endblock %}
+{% block content %}
+<div class="page-header"><div><h1 class="page-title">{{ 'Edit' if catalog else 'Add' }} Catalog Item</h1><div class="page-sub">Set the shared item details and each lab's minimum and par level.</div></div></div>
+<form method="post" class="card card-pad stock-operation-form">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+    <div class="stock-form-grid">
+        <div><label for="sku">SKU</label><input id="sku" name="sku" class="item-control" maxlength="64" value="{{ catalog.sku if catalog else '' }}" required></div>
+        <div><label for="barcode">Barcode / QR lookup value</label><input id="barcode" name="barcode" class="item-control" maxlength="128" value="{{ catalog.barcode if catalog else '' }}" placeholder="Scan or enter the item barcode"><small>Optional. Use the same value printed on the package; scanning the SKU also works.</small></div>
+        <div><label for="name">Item name</label><input id="name" name="name" class="item-control" maxlength="200" value="{{ catalog.name if catalog else '' }}" required></div>
+        <div><label for="manufacturer">Manufacturer / brand</label><input id="manufacturer" name="manufacturer" class="item-control" maxlength="160" value="{{ catalog.manufacturer if catalog else '' }}"></div>
+        <div><label for="pack_size">Package size / presentation</label><input id="pack_size" name="pack_size" class="item-control" maxlength="120" value="{{ catalog.pack_size if catalog else '' }}" placeholder="e.g. 500 mL bottle"></div>
+        <div class="stock-form-wide"><label for="description">Description</label><textarea id="description" name="description" class="item-control" maxlength="4000" rows="3">{{ catalog.description if catalog else '' }}</textarea></div>
+        <div class="stock-form-wide"><label for="product_source_url">Product details source URL</label><input id="product_source_url" name="product_source_url" class="item-control" maxlength="500" type="url" value="{{ catalog.product_source_url if catalog else '' }}"></div>
+        <div><label for="category">Category</label><select id="category" name="category" class="item-control" required>{% for category in categories %}<option {% if catalog and catalog.category == category %}selected{% endif %}>{{ category }}</option>{% endfor %}</select></div>
+        <div><label for="unit">Unit of measure</label><input id="unit" name="unit" class="item-control" maxlength="20" value="{{ catalog.unit if catalog else '' }}" placeholder="e.g. box, bottle, mL" required></div>
+    </div>
+    <h2 class="section-title" style="margin-top:24px">Lab stock thresholds</h2>
+    <div class="stock-table-wrap"><table class="stock-table"><thead><tr><th>Lab</th><th>Minimum threshold</th><th>Par level</th><th>Critical item?</th></tr></thead><tbody>
+        {% for lab in labs %}{% set setting = settings.get(lab.id) %}<tr><td>{{ lab.name }}</td><td><input class="item-control" type="number" min="0" step="any" name="min_{{ lab.id }}" value="{{ setting.min_stock_threshold if setting else 0 }}"></td><td><input class="item-control" type="number" min="0" step="any" name="par_{{ lab.id }}" value="{{ setting.par_level if setting else 0 }}"></td><td><input type="checkbox" name="critical_{{ lab.id }}" {% if setting and setting.critical %}checked{% endif %} aria-label="Mark {{ lab.name }} item as critical"></td></tr>{% endfor %}
+    </tbody></table></div>
+    <div class="stock-form-actions"><a href="{{ url_for('stock_inventory') }}" class="btn btn-secondary">Cancel</a><button class="btn btn-primary" type="submit">Save catalog item</button></div>
+</form>
+{% endblock %}

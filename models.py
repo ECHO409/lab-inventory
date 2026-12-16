@@ -4,7 +4,7 @@ from flask_sqlalchemy import SQLAlchemy
 from flask_login import UserMixin
 from argon2 import PasswordHasher
 from argon2.exceptions import VerifyMismatchError, InvalidHashError
-from sqlalchemy import case, func, select, LargeBinary
+from sqlalchemy import case, func, select, LargeBinary, CheckConstraint, event, Index, text
 from sqlalchemy.ext.hybrid import hybrid_property
 
 db = SQLAlchemy()
@@ -270,6 +270,127 @@ class Transaction(db.Model):
 
     def __repr__(self):
         return f"<Tx {self.trans_type} item={self.item_id}>"
+
+
+class StockCatalogItem(db.Model):
+    """Shared stock catalog entry, independent of a lab's physical holdings."""
+    __tablename__ = "stock_catalog_items"
+
+    id = db.Column(db.Integer, primary_key=True)
+    sku = db.Column(db.String(64), unique=True, nullable=False, index=True)
+    name = db.Column(db.String(200), nullable=False, index=True)
+    category = db.Column(db.String(30), nullable=False, index=True)
+    unit = db.Column(db.String(20), nullable=False, default="each")
+    barcode = db.Column(db.String(128), unique=True, index=True)
+    manufacturer = db.Column(db.String(160))
+    description = db.Column(db.Text)
+    pack_size = db.Column(db.String(120))
+    product_source_url = db.Column(db.String(500))
+    legacy_item_id = db.Column(db.Integer, db.ForeignKey("items.id"), unique=True)
+    is_active = db.Column(db.Boolean, nullable=False, default=True)
+    created_at = db.Column(db.DateTime, nullable=False, default=datetime.utcnow)
+
+    legacy_item = db.relationship("Item", foreign_keys=[legacy_item_id])
+    lots = db.relationship("StockLot", back_populates="catalog_item", lazy="select")
+    lab_settings = db.relationship("LabStockSetting", back_populates="catalog_item", lazy="select")
+
+
+class LabStockSetting(db.Model):
+    __tablename__ = "lab_stock_settings"
+
+    id = db.Column(db.Integer, primary_key=True)
+    lab_id = db.Column(db.Integer, db.ForeignKey("labs.id"), nullable=False, index=True)
+    catalog_item_id = db.Column(db.Integer, db.ForeignKey("stock_catalog_items.id"), nullable=False, index=True)
+    min_stock_threshold = db.Column(db.Float, nullable=False, default=0.0)
+    par_level = db.Column(db.Float, nullable=False, default=0.0)
+    critical = db.Column(db.Boolean, nullable=False, default=False)
+
+    lab = db.relationship("Lab")
+    catalog_item = db.relationship("StockCatalogItem", back_populates="lab_settings")
+
+    __table_args__ = (
+        db.UniqueConstraint("lab_id", "catalog_item_id", name="uq_lab_stock_setting"),
+        CheckConstraint("min_stock_threshold >= 0", name="ck_lab_stock_min_nonnegative"),
+        CheckConstraint("par_level >= 0", name="ck_lab_stock_par_nonnegative"),
+    )
+
+
+class StockLocation(db.Model):
+    __tablename__ = "stock_locations"
+
+    id = db.Column(db.Integer, primary_key=True)
+    lab_id = db.Column(db.Integer, db.ForeignKey("labs.id"), index=True)
+    name = db.Column(db.String(120), nullable=False)
+    is_active = db.Column(db.Boolean, nullable=False, default=True)
+    created_at = db.Column(db.DateTime, nullable=False, default=datetime.utcnow)
+
+    lab = db.relationship("Lab")
+    lots = db.relationship("StockLot", back_populates="location", lazy="select")
+
+    __table_args__ = (
+        db.UniqueConstraint("lab_id", "name", name="uq_stock_location_lab_name"),
+        Index("uq_stock_location_central_name", "name", unique=True,
+              postgresql_where=text("lab_id IS NULL"), sqlite_where=text("lab_id IS NULL")),
+    )
+
+
+class StockLot(db.Model):
+    __tablename__ = "stock_lots"
+
+    id = db.Column(db.Integer, primary_key=True)
+    catalog_item_id = db.Column(db.Integer, db.ForeignKey("stock_catalog_items.id"), nullable=False, index=True)
+    location_id = db.Column(db.Integer, db.ForeignKey("stock_locations.id"), nullable=False, index=True)
+    lot_number = db.Column(db.String(120), nullable=False, index=True)
+    expiry_date = db.Column(db.Date, index=True)
+    qty_on_hand = db.Column(db.Float, nullable=False, default=0.0)
+    status = db.Column(db.String(20), nullable=False, default="ACTIVE", index=True)
+    received_at = db.Column(db.DateTime, nullable=False, default=datetime.utcnow, index=True)
+    supplier = db.Column(db.String(160))
+    delivery_note = db.Column(db.String(200))
+
+    catalog_item = db.relationship("StockCatalogItem", back_populates="lots")
+    location = db.relationship("StockLocation", back_populates="lots")
+    ledger_entries = db.relationship("StockLedger", back_populates="lot", lazy="select")
+
+    __table_args__ = (
+        CheckConstraint("qty_on_hand >= 0", name="ck_stock_lot_nonnegative"),
+        CheckConstraint("status IN ('ACTIVE', 'DEPLETED', 'EXPIRED')", name="ck_stock_lot_status"),
+    )
+
+
+class StockLedger(db.Model):
+    __tablename__ = "stock_ledger"
+
+    id = db.Column(db.Integer, primary_key=True)
+    lot_id = db.Column(db.Integer, db.ForeignKey("stock_lots.id"), nullable=False, index=True)
+    action_type = db.Column(db.String(20), nullable=False, index=True)
+    qty_delta = db.Column(db.Float, nullable=False)
+    source_lab_id = db.Column(db.Integer, db.ForeignKey("labs.id"), index=True)
+    destination_lab_id = db.Column(db.Integer, db.ForeignKey("labs.id"), index=True)
+    issued_to = db.Column(db.String(120))
+    reference = db.Column(db.String(120))
+    reason_code = db.Column(db.String(40))
+    performed_by_id = db.Column(db.Integer, db.ForeignKey("users.id"), nullable=False, index=True)
+    created_at = db.Column(db.DateTime, nullable=False, default=datetime.utcnow, index=True)
+
+    lot = db.relationship("StockLot", back_populates="ledger_entries")
+    source_lab = db.relationship("Lab", foreign_keys=[source_lab_id])
+    destination_lab = db.relationship("Lab", foreign_keys=[destination_lab_id])
+    performed_by = db.relationship("User", foreign_keys=[performed_by_id])
+
+    __table_args__ = (
+        CheckConstraint("action_type IN ('RECEIVE', 'ISSUE', 'TRANSFER_IN', 'TRANSFER_OUT', 'USE', 'RETURN', 'ADJUST', 'WASTE')",
+                        name="ck_stock_ledger_action"),
+        CheckConstraint("qty_delta <> 0", name="ck_stock_ledger_nonzero_delta"),
+    )
+
+
+def _immutable_stock_ledger(_mapper, _connection, _target):
+    raise ValueError("Stock ledger entries are append-only.")
+
+
+event.listen(StockLedger, "before_update", _immutable_stock_ledger)
+event.listen(StockLedger, "before_delete", _immutable_stock_ledger)
 
 
 class AuditLog(db.Model):

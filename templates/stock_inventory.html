@@ -1,0 +1,58 @@
+{% extends "base.html" %}
+{% block title %}All Lab Stock — Lab Inventory{% endblock %}
+{% block breadcrumb %}<span class="sep">/</span><a href="{{ url_for('stock_dashboard') }}">Cross-Lab Stock</a><span class="sep">/</span><span>Inventory</span>{% endblock %}
+{% block content %}
+<div class="page-header stock-page-header">
+    <div><h1 class="page-title">{% if status == 'low' %}Lacking Items / Requisition{% elif action == 'receive' %}Receive Delivery{% elif action == 'issue' %}Issue Stock{% else %}All Lab Stock{% endif %}</h1><div class="page-sub">Lot-level availability, expiry warnings, and lab stock thresholds.</div></div>
+    {% if current_user.role == 'admin' %}<a class="btn btn-secondary" href="{{ url_for('stock_catalog_new') }}">＋ Add catalog item</a>{% endif %}
+</div>
+<form method="get" class="card card-pad stock-filter-form">
+    {% if action %}<input type="hidden" name="action" value="{{ action }}">{% endif %}
+    <div><label for="lab_id">Laboratory</label><select class="item-control" id="lab_id" name="lab_id"><option value="">All labs</option>{% for lab in labs %}<option value="{{ lab.id }}" {% if selected_lab == lab.id %}selected{% endif %}>{{ lab.name }}</option>{% endfor %}</select></div>
+    <div><label for="q">Item / SKU</label><input class="item-control" id="q" name="q" value="{{ term }}" placeholder="Search catalog or scan barcode"></div>
+    <div><label for="status">Alert filter</label><select class="item-control" id="status" name="status">{% for value, label in [('all', 'All stock'), ('low', 'Below minimum'), ('out', 'Out of stock'), ('expired', 'Expired'), ('expiring', 'Near expiry (30 days)')] %}<option value="{{ value }}" {% if status == value %}selected{% endif %}>{{ label }}</option>{% endfor %}</select></div>
+    <button class="btn btn-primary" type="submit">Apply filters</button>
+</form>
+<div class="stock-panel"><div class="stock-panel-heading">Stock position · {{ rows|length }} lines</div><div class="stock-table-wrap"><table class="stock-table stock-inventory-table">
+    <thead><tr><th>Laboratory / Store</th><th>SKU</th><th>Item</th><th>Lot / location</th><th>Current qty</th><th>Min threshold</th><th>Alert</th><th>Expiry</th><th>Suggested restock</th><th>Actions</th></tr></thead>
+    <tbody>{% for row in rows %}<tr>
+        <td>{{ row.lab.name if row.lab else 'Central Store' }}</td><td>{{ row.item.sku }}</td><td><strong>{{ row.item.name }}</strong><small>{{ row.item.category }}</small></td>
+        <td>{% if row.lots %}<details class="stock-lot-details"><summary>{{ row.lots|length }} lot(s)</summary><div class="stock-lot-list">
+            {% for lot in row.lots %}<div class="stock-lot-entry">
+                <strong>{{ lot.lot_number }}</strong> · {{ lot.location.name }} · {{ lot.qty_on_hand|quantity }} {{ row.item.unit }} · Expires {{ lot.expiry_date or 'No expiry' }}
+                {% if lot.qty_on_hand > 0 %}
+                <div class="stock-lot-actions">
+                    {% if lot.location.lab_id is not none and lot.status == 'ACTIVE' and (not lot.expiry_date or lot.expiry_date > today) %}
+                    <form method="post" action="{{ url_for('stock_lot_action', lot_id=lot.id) }}"><input type="hidden" name="csrf_token" value="{{ csrf_token() }}"><input type="hidden" name="action" value="USE"><input type="number" name="quantity" min="0.000001" max="{{ lot.qty_on_hand }}" step="any" placeholder="Qty used" required><input type="text" name="reference" placeholder="Use reference"><button type="submit">Record use</button></form>
+                    <form method="post" action="{{ url_for('stock_lot_action', lot_id=lot.id) }}"><input type="hidden" name="csrf_token" value="{{ csrf_token() }}"><input type="hidden" name="action" value="RETURN"><input type="number" name="quantity" min="0.000001" max="{{ lot.qty_on_hand }}" step="any" placeholder="Qty returned" required><input type="text" name="reference" placeholder="Return reference"><button type="submit">Return</button></form>
+                    {% endif %}
+                    <form method="post" action="{{ url_for('stock_lot_action', lot_id=lot.id) }}"><input type="hidden" name="csrf_token" value="{{ csrf_token() }}"><input type="hidden" name="action" value="WASTE"><input type="hidden" name="quantity" value="{{ lot.qty_on_hand }}"><select name="reason_code" required><option value="">Write-off reason</option><option>EXPIRED</option><option>DAMAGED</option><option>CONTAMINATED</option><option>RECALLED</option><option>OTHER</option></select><input type="text" name="reference" placeholder="Disposal reference"><button type="submit" class="stock-waste-button">Write off</button></form>
+                    <form method="post" action="{{ url_for('stock_lot_action', lot_id=lot.id) }}"><input type="hidden" name="csrf_token" value="{{ csrf_token() }}"><input type="hidden" name="action" value="ADJUST"><input type="number" name="quantity" step="any" placeholder="Signed qty (+ / −)" required><select name="reason_code" required><option value="">Adjustment reason</option><option>COUNT_GAIN</option><option>COUNT_LOSS</option><option>DATA_CORRECTION</option><option>OTHER</option></select><input type="text" name="reference" placeholder="Adjustment note" required><button type="submit">Adjust</button></form>
+                </div>{% endif %}
+            </div>{% endfor %}
+        </div></details>{% else %}<span class="muted">No lots on hand</span>{% endif %}</td>
+        <td><strong>{{ row.quantity|quantity }} {{ row.item.unit }}</strong></td><td>{{ row.threshold|quantity }} {{ row.item.unit }}</td>
+        <td class="stock-alert-cell">{% if row.is_out %}<span class="stock-badge stock-badge-danger">⚠ OUT</span>{% elif row.is_low %}<span class="stock-badge stock-badge-warn">⚠ LOW</span>{% else %}<span class="stock-badge stock-badge-ok">OK</span>{% endif %}
+            {% if row.is_expired %}<span class="stock-badge stock-badge-danger">⚠ EXPIRED</span>{% elif row.is_expiring %}<span class="stock-badge stock-badge-warn">NEAR EXPIRY</span>{% endif %}</td>
+        <td>{% for lot in row.lots if lot.expiry_date %}<span>{{ lot.expiry_date }}</span>{% if not loop.last %}<br>{% endif %}{% else %}—{% endfor %}</td>
+        <td>{{ row.suggested|quantity }} {{ row.item.unit }}</td>
+        <td class="stock-row-actions"><a href="{{ url_for('stock_receive', catalog_item_id=row.item.id) }}">Receive</a><a href="{{ url_for('stock_issue', catalog_item_id=row.item.id) }}">Issue</a>{% if current_user.role == 'admin' %}<a href="{{ url_for('stock_catalog_new', catalog_item_id=row.item.id) }}">Edit</a>{% endif %}</td>
+    </tr>{% else %}<tr><td colspan="10">No stock items match these filters.</td></tr>{% endfor %}</tbody>
+</table></div></div>
+<section class="stock-report-links"><h2>Reports</h2>
+    <a href="{{ url_for('stock_report') }}">Current Stock Position · CSV</a>
+    <a href="{{ url_for('stock_named_report', report_kind='distribution', lab_id=selected_lab) if selected_lab else url_for('stock_named_report', report_kind='distribution') }}">Lab Distribution / Issue History · CSV</a>
+    <a href="{{ url_for('stock_named_report', report_kind='lacking', lab_id=selected_lab) if selected_lab else url_for('stock_named_report', report_kind='lacking') }}">Lacking Items / Requisition List · CSV</a>
+    <a href="{{ url_for('stock_named_report', report_kind='expiry-waste', lab_id=selected_lab) if selected_lab else url_for('stock_named_report', report_kind='expiry-waste') }}">Expiry / Wastage · CSV</a>
+    <a href="{{ url_for('stock_print_report', report_kind='position', lab_id=selected_lab) if selected_lab else url_for('stock_print_report', report_kind='position') }}">Print / Save stock position as PDF</a>
+    <a href="{{ url_for('stock_print_report', report_kind='distribution', lab_id=selected_lab) if selected_lab else url_for('stock_print_report', report_kind='distribution') }}">Print / Save issue history as PDF</a>
+    <a href="{{ url_for('stock_print_report', report_kind='lacking', lab_id=selected_lab) if selected_lab else url_for('stock_print_report', report_kind='lacking') }}">Print / Save requisition list as PDF</a>
+    <a href="{{ url_for('stock_print_report', report_kind='expiry-waste', lab_id=selected_lab) if selected_lab else url_for('stock_print_report', report_kind='expiry-waste') }}">Print / Save expiry report as PDF</a>
+</section>
+<section class="stock-panel"><div class="stock-panel-heading">Recent stock issued to labs · last 50 movements</div><div class="stock-table-wrap"><table class="stock-table">
+    <thead><tr><th>Date</th><th>Lab</th><th>SKU / item</th><th>Lot</th><th>Quantity</th><th>Issued to</th><th>Reference</th></tr></thead>
+    <tbody>{% for entry in recent_issues %}<tr><td>{{ entry.created_at.strftime('%Y-%m-%d') }}</td><td>{{ entry.destination_lab.name if entry.destination_lab else '—' }}</td><td>{{ entry.lot.catalog_item.sku }} · {{ entry.lot.catalog_item.name }}</td><td>{{ entry.lot.lot_number }}</td><td>{{ (-entry.qty_delta)|quantity }} {{ entry.lot.catalog_item.unit }}</td><td>{{ entry.issued_to }}</td><td>{{ entry.reference }}</td></tr>
+    {% else %}<tr><td colspan="7">No lab issues have been recorded yet.</td></tr>{% endfor %}</tbody>
+</table></div></section>
+<p class="muted">Opening balances from the old inventory are shown as legacy lots. Their historical lot-by-lot trace is unavailable.</p>
+{% endblock %}

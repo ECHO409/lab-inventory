@@ -1,0 +1,10 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>{{ title }} — Stock Report</title>
+<style>
+body{font:13px Arial,sans-serif;color:#172033;margin:24px}header{display:flex;justify-content:space-between;align-items:start;margin-bottom:18px}h1{font-size:21px;margin:0 0 5px}p{color:#596579;margin:0}.print-button{padding:9px 13px;background:#0f766e;color:#fff;border:0;border-radius:5px;cursor:pointer}table{width:100%;border-collapse:collapse}th,td{padding:7px 8px;border:1px solid #dce1e8;text-align:left}th{background:#f0f3f7}tbody tr:nth-child(even){background:#fafbfc}@media print{body{margin:8mm}.print-button{display:none}thead{display:table-header-group}tr{break-inside:avoid}}
+</style></head><body>
+<header><div><h1>{{ title }}</h1><p>Generated {{ generated_at.strftime('%Y-%m-%d %H:%M') }} · MSU NPRDC Stock</p></div><button class="print-button" onclick="window.print()">Print / Save as PDF</button></header>
+<table><thead><tr>{% for header in headers %}<th>{{ header }}</th>{% endfor %}</tr></thead><tbody>
+{% for row in rows %}<tr>{% for value in row %}<td>{{ value }}</td>{% endfor %}</tr>{% else %}<tr><td colspan="{{ headers|length }}">No report rows match the current stock records.</td></tr>{% endfor %}
+</tbody></table>
+</body></html>

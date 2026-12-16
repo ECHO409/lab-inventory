@@ -1,0 +1,81 @@
+{% extends "base.html" %}
+{% block body_class %}stock-dashboard-page{% endblock %}
+{% block title %}Stock Dashboard — Lab Inventory{% endblock %}
+{% block breadcrumb %}<span class="sep">/</span><span>Cross-Lab Stock</span>{% endblock %}
+{% block content %}
+<div class="stock-page-header">
+    <div><h1 class="page-title">Cross-Lab Stock Dashboard</h1><div class="page-sub">Stock position and movement trends across every active lab</div></div>
+    <div class="stock-header-actions">
+        <a class="btn btn-primary" href="{{ url_for('stock_receive') }}"><span aria-hidden="true">＋</span> Receive Stock</a>
+        <a class="btn btn-secondary stock-issue-button" href="{{ url_for('stock_issue') }}"><span aria-hidden="true">−</span> Issue Stock</a>
+        <a class="btn btn-secondary" href="{{ url_for('stock_report') }}"><span aria-hidden="true">⇩</span> Download stock report (CSV)</a>
+    </div>
+</div>
+
+<section class="stock-kpis" aria-label="Stock overview">
+    <a class="stock-kpi" href="{{ url_for('stock_inventory', status='all') }}"><div class="stock-kpi-label">Active inventory lines <span aria-hidden="true">↗</span></div><div class="stock-kpi-value">{{ total_items }}</div></a>
+    <a class="stock-kpi" href="{{ url_for('stock_lacking') }}"><div class="stock-kpi-label">Low or critical stock <span class="stock-kpi-icon stock-warn" aria-label="Alert">⚠</span></div><div class="stock-kpi-value stock-warn">{{ total_low }}</div></a>
+    <a class="stock-kpi" href="{{ url_for('stock_inventory', status='expiring') }}"><div class="stock-kpi-label">Near expiry (30 days) <span class="stock-kpi-icon stock-warn" aria-label="Alert">◷</span></div><div class="stock-kpi-value stock-warn">{{ total_expiring }}</div></a>
+    <a class="stock-kpi" href="{{ url_for('stock_inventory', status='expired') }}"><div class="stock-kpi-label">Expired items <span class="stock-kpi-icon stock-danger" aria-label="Alert">⚠</span></div><div class="stock-kpi-value stock-danger">{{ total_expired }}</div></a>
+    <a class="stock-kpi stock-kpi-out" href="{{ url_for('stock_inventory', status='out') }}"><div class="stock-kpi-label">Out of stock <span class="stock-kpi-icon stock-danger" aria-label="Alert">⚠</span></div><div class="stock-kpi-value stock-danger">{{ total_out }}</div></a>
+</section>
+
+<section class="stock-panel" aria-labelledby="stock-by-lab-title">
+    <div class="stock-panel-heading" id="stock-by-lab-title">Stock by lab</div>
+    <div class="stock-table-wrap"><table class="stock-table">
+        <thead><tr><th>Lab</th><th>Active lines</th><th>Low / critical</th><th>Out</th><th>Near expiry</th><th>Expired</th><th>Report</th></tr></thead>
+        <tbody>{% for row in lab_rows %}<tr>
+            <td><a class="stock-lab-link" href="{{ url_for('stock_inventory', lab_id=row.lab.id) }}">{{ row.lab.name }}</a></td>
+            <td>{{ row.total }}</td>
+            <td><a href="{{ url_for('stock_lacking', lab_id=row.lab.id) }}">{% if row.low %}<span class="stock-badge stock-badge-warn">{{ row.low }} Low</span>{% else %}0{% endif %}</a></td>
+            <td><a href="{{ url_for('stock_inventory', lab_id=row.lab.id, status='out') }}">{% if row.out %}<span class="stock-badge stock-badge-danger">⚠ {{ row.out }} Out</span>{% else %}0{% endif %}</a></td>
+            <td><a href="{{ url_for('stock_inventory', lab_id=row.lab.id, status='expiring') }}">{% if row.expiring %}<span class="stock-badge stock-badge-warn">{{ row.expiring }} Near Exp.</span>{% else %}0{% endif %}</a></td>
+            <td><a href="{{ url_for('stock_inventory', lab_id=row.lab.id, status='expired') }}">{% if row.expired %}<span class="stock-badge stock-badge-danger">⚠ {{ row.expired }} Expired</span>{% else %}0{% endif %}</a></td>
+            <td><a class="stock-report-link" href="{{ url_for('stock_report', lab_id=row.lab.id) }}">Download CSV</a></td>
+        </tr>{% else %}<tr><td colspan="7">No active labs found.</td></tr>{% endfor %}</tbody>
+    </table></div>
+</section>
+
+<section class="stock-panel stock-trend-panel" aria-labelledby="stock-trend-title">
+    <div class="stock-panel-heading stock-trend-heading">
+        <span id="stock-trend-title">Stock movement trend</span>
+        <form method="get" class="stock-lab-filter">
+            <label class="sr-only" for="trend-lab">Movement trend laboratory</label>
+            <select id="trend-lab" name="lab_id" onchange="this.form.submit()">
+                <option value="">All Labs</option>
+                {% for lab in labs %}<option value="{{ lab.id }}" {% if selected_lab_id == lab.id %}selected{% endif %}>{{ lab.name }}</option>{% endfor %}
+            </select>
+            <label class="sr-only" for="trend-unit">Movement quantity unit</label>
+            <select id="trend-unit" name="unit" onchange="this.form.submit()">
+                <option value="count" {% if selected_unit == 'count' %}selected{% endif %}>Movement count</option>
+                {% for unit in units %}<option value="{{ unit }}" {% if selected_unit == unit %}selected{% endif %}>{{ unit }}</option>{% endfor %}
+            </select>
+        </form>
+    </div>
+    <div class="stock-chart-legend"><span><i class="stock-legend-received"></i>{% if selected_lab_id %}Received by lab{% else %}Received by store{% endif %}{% if selected_unit != 'count' %} ({{ selected_unit }}){% else %} (events){% endif %}</span><span><i class="stock-legend-issued"></i>{% if selected_lab_id %}Used by lab{% else %}Issued to labs{% endif %}{% if selected_unit != 'count' %} ({{ selected_unit }}){% else %} (events){% endif %}</span></div>
+    <div class="stock-chart-wrap">
+        <svg class="stock-chart" viewBox="0 0 930 220" role="img" aria-label="Number of stock added and removed movements by month for the last six months">
+            {% for step in range(5) %}{% set y = 164 - (step * 30) %}
+            <line x1="55" y1="{{ y }}" x2="900" y2="{{ y }}" class="stock-chart-grid" />
+            <text x="45" y="{{ y + 4 }}" text-anchor="end" class="stock-chart-label">{{ ((chart_max / 4) * step)|round|int }}</text>
+            {% endfor %}
+            <polyline points="55,164 {{ received_points }} 900,164" class="stock-chart-area stock-chart-area-received" />
+            <polyline points="55,164 {{ issued_points }} 900,164" class="stock-chart-area stock-chart-area-issued" />
+            <polyline points="{{ received_points }}" class="stock-chart-line stock-chart-line-received" />
+            <polyline points="{{ issued_points }}" class="stock-chart-line stock-chart-line-issued" />
+            {% for row in trend %}{% set x = 55 + loop.index0 * 155 %}
+            <circle cx="{{ x }}" cy="{{ 164 - (row.received / chart_max) * 120 }}" r="4" class="stock-chart-dot stock-chart-dot-received" />
+            <circle cx="{{ x }}" cy="{{ 164 - (row.issued / chart_max) * 120 }}" r="4" class="stock-chart-dot stock-chart-dot-issued" />
+            <text x="{{ x }}" y="198" text-anchor="middle" class="stock-chart-label">{{ row.month }}</text>
+            {% endfor %}
+        </svg>
+    </div>
+    <div class="stock-chart-footer"><a href="{{ url_for('stock_movement_report', lab_id=selected_lab_id) if selected_lab_id else url_for('stock_movement_report') }}">Download movement report (12 months) →</a></div>
+</section>
+<section class="stock-report-links"><h2>Stock reports</h2>
+    <a href="{{ url_for('stock_named_report', report_kind='distribution') }}">Lab distribution / issue history · CSV</a>
+    <a href="{{ url_for('stock_named_report', report_kind='lacking') }}">Lacking items / requisition · CSV</a>
+    <a href="{{ url_for('stock_named_report', report_kind='expiry-waste') }}">Expiry / wastage · CSV</a>
+    <a href="{{ url_for('stock_print_report', report_kind='position') }}">Print / save stock position as PDF</a>
+</section>
+{% endblock %}

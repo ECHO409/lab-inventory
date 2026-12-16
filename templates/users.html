@@ -1,0 +1,26 @@
+{% extends "base.html" %}
+{% block title %}User Accounts — Lab Inventory{% endblock %}
+{% block breadcrumb %}<span class="sep">/</span><span>User Accounts</span>{% endblock %}
+{% block content %}
+<div class="page-header"><div><h1 class="page-title">User Accounts</h1><div class="page-sub">Create staff logins. Stock Staff accounts can view and record stock movements across all active labs.</div></div></div>
+<div class="two-col" style="display:grid;grid-template-columns:minmax(280px, 1fr) minmax(360px, 1.5fr);gap:20px;align-items:start">
+    <section class="card card-pad">
+        <h2 class="section-title">Create account</h2>
+        <form method="post">
+            {{ form.hidden_tag() }}
+            <p><label for="username">Username</label>{{ form.username(class_="item-control", autocomplete="off") }}{% for e in form.username.errors %}<small class="flash-error">{{ e }}</small>{% endfor %}</p>
+            <p><label for="full_name">Full name</label>{{ form.full_name(class_="item-control") }}</p>
+            <p><label for="role">Role</label>{{ form.role(class_="item-control") }}</p>
+            <p><label for="password">Temporary password (minimum 12 characters)</label>{{ form.password(class_="item-control", autocomplete="new-password") }}</p>
+            <p>{{ form.is_active() }} {{ form.is_active.label }}</p>
+            {{ form.submit(class_="btn btn-primary") }}
+        </form>
+    </section>
+    <section class="card" style="overflow-x:auto">
+        <h2 class="section-title" style="padding:18px 18px 0">Accounts</h2>
+        <table class="data-table"><thead><tr><th>Name</th><th>Username</th><th>Role</th><th>Status</th></tr></thead><tbody>
+        {% for account in accounts %}<tr><td>{{ account.full_name or '—' }}</td><td>{{ account.username }}</td><td>{{ account.role|replace('_', ' ')|title }}</td><td>{{ 'Active' if account.is_active else 'Disabled' }}</td></tr>{% endfor %}
+        </tbody></table>
+    </section>
+</div>
+{% endblock %}
