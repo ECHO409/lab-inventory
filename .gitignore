@@ -4,6 +4,8 @@ __pycache__/
 .env
 *.db
 *.sqlite3
+Inventory_Valuation.xlsx
+Biomedical_Inventory.xlsx
 instance/
 .vscode/
 .DS_Store
