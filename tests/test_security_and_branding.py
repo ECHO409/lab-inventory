@@ -91,6 +91,24 @@ class SecurityAndBrandingTests(unittest.TestCase):
                 self.assertIn(focus, page)
             self.assertIn("images/nprdc-logo.png", page)
             self.assertNotIn("NexusLIMS", page)
+            self.assertIn('class="lab-card lab-card-stock"', page)
+            self.assertIn('href="/stock-dashboard"', page)
+            dashboard = client.get("/stock-dashboard")
+            self.assertEqual(dashboard.status_code, 200)
+            self.assertIn("Cross-Lab Stock Dashboard", dashboard.get_data(as_text=True))
+
+    def test_technician_lab_selection_hides_cross_lab_stock(self):
+        with self.app.test_client() as client:
+            response = client.post(
+                "/login",
+                data={"username": self.tech_user, "password": "StrongPass!123"},
+                follow_redirects=True,
+            )
+            self.assertEqual(response.request.path, "/lab-selection")
+            self.assertNotIn("Cross-Lab Stock", response.get_data(as_text=True))
+            denied = client.get("/stock-dashboard")
+            self.assertEqual(denied.status_code, 302)
+            self.assertEqual(denied.headers["Location"], "/")
 
     def test_dashboard_alerts_link_to_lab_filtered_records(self):
         with self.app.test_client() as client:

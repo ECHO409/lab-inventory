@@ -2589,6 +2589,29 @@ canvas {
   content: "";
 }
 
+.lab-selection-chip-stock {
+  border-color: #fcd9a2;
+  color: #98460d;
+}
+
+.lab-card-stock {
+  --lab-accent: #98460d;
+  --lab-wash: #fff7e8;
+  --lab-line: #fcd9a2;
+}
+
+@media (min-width: 601px) {
+  .lab-card-grid-with-stock {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+@media (min-width: 1100px) {
+  .lab-card-grid-with-stock {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+  }
+}
+
 .lab-card-diagnostic {
   --lab-accent: #07966c;
   --lab-wash: #e9fbf4;
@@ -2700,8 +2723,10 @@ canvas {
   font-weight: 800;
 }
 
-.lab-card form {
+.lab-card form,
+.lab-card > .lab-enter-button {
   margin-top: auto;
+  text-decoration: none;
 }
 
 .lab-enter-button {

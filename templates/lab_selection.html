@@ -14,10 +14,14 @@
             <div class="lab-selection-brand">
                 <img src="{{ url_for('static', filename='images/nprdc-logo.png') }}" alt="MSU NPRDC official logo">
             </div>
+            {% set show_stock = current_user.role == 'admin' %}
             <div class="lab-selection-labs" aria-label="Available laboratory inventories">
                 {% for card in lab_cards %}
                 <span class="lab-selection-chip lab-selection-chip-{{ card.lab.code }}">{{ card.lab.name }}</span>
                 {% endfor %}
+                {% if show_stock %}
+                <span class="lab-selection-chip lab-selection-chip-stock">Cross-Lab Stock</span>
+                {% endif %}
             </div>
             <div class="lab-selection-user">
                 <span class="lab-profile-avatar" aria-hidden="true">{{ (current_user.full_name or
@@ -31,10 +35,10 @@
             <div class="lab-selection-heading">
                 <span class="lab-selection-eyebrow">Authorized facility access</span>
                 <h1 id="lab-selection-title">Select Laboratory Inventory</h1>
-                <p>Choose the laboratory inventory you need to manage.</p>
+                <p>Choose a laboratory inventory{% if show_stock %} or manage stock across all labs{% endif %}.</p>
             </div>
 
-            <div class="lab-card-grid">
+            <div class="lab-card-grid{% if show_stock %} lab-card-grid-with-stock{% endif %}">
                 {% for card in lab_cards %}
                 <article class="lab-card lab-card-{{ card.lab.code }}">
                     <div class="lab-card-topline">
@@ -65,11 +69,35 @@
                     {% endif %}
                 </article>
                 {% endfor %}
+                {% if show_stock %}
+                <article class="lab-card lab-card-stock">
+                    <div class="lab-card-topline">
+                        <span class="lab-card-icon" aria-hidden="true">
+                            <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+                                 stroke-width="1.8" stroke-linejoin="round">
+                                <path d="M12 2 2 7v10l10 5 10-5V7L12 2ZM2 7l10 5 10-5M12 12v10M7 4.5l10 5V14"/>
+                            </svg>
+                        </span>
+                        <span class="lab-card-count">All labs</span>
+                    </div>
+                    <h2>Cross-Lab Stock</h2>
+                    <p class="lab-card-subtitle">Stock Dashboard</p>
+                    <p class="lab-card-purpose">Compare stock levels and track supplies across laboratories.</p>
+                    <ul class="lab-card-list">
+                        <li>Receive deliveries and issue stock</li>
+                        <li>Check which supplies are running low</li>
+                        <li>Download stock and movement reports</li>
+                    </ul>
+                    <a class="lab-enter-button" href="{{ url_for('stock_dashboard') }}">
+                        Enter Stock <span aria-hidden="true">&#8594;</span>
+                    </a>
+                </article>
+                {% endif %}
             </div>
 
             <aside class="lab-selection-status" role="status">
                 <span class="lab-status-indicator" aria-hidden="true"></span>
-                <span>Research is available. Diagnostic and Radiology inventories are under development.</span>
+                <span>Research {% if show_stock %}and Cross-Lab Stock are{% else %}is{% endif %} available. Diagnostic and Radiology inventories are under development.</span>
             </aside>
         </section>
     </main>
