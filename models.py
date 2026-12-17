@@ -144,6 +144,7 @@ class Item(db.Model):
     notes = db.Column(db.Text)
 
     is_archived = db.Column(db.Boolean, default=False, nullable=False)
+    created_at = db.Column(db.DateTime, default=datetime.utcnow, nullable=False, index=True)
 
     __table_args__ = (
         db.UniqueConstraint("lab_id", "inventory_id", name="uq_item_lab_inventory_id"),

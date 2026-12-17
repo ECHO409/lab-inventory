@@ -156,6 +156,20 @@ def create_app(config_overrides=None):
         migrated = migrate_legacy_stock_data()
         app.logger.info("Legacy stock migration complete: %s item records migrated.", migrated)
 
+    @app.cli.command("import-diagnostic-workbooks")
+    def import_diagnostic_workbooks_command():
+        """Load the supplied Diagnostic Lab valuation and equipment workbooks."""
+        from diagnostic_import import import_diagnostic_workbooks
+
+        result = import_diagnostic_workbooks(
+            app.root_path + "/Inventory_Valuation.xlsx",
+            app.root_path + "/Biomedical_Inventory.xlsx",
+        )
+        app.logger.info(
+            "Diagnostic import complete: %s reagents, %s equipment, %s skipped.",
+            result["reagents"], result["equipment"], result["skipped"],
+        )
+
     with app.app_context():
         db.create_all()
         # create_all does not add columns to an existing inventory database.
@@ -166,6 +180,10 @@ def create_app(config_overrides=None):
         with db.engine.begin() as connection:
             if "lab_id" not in existing_columns:
                 connection.execute(db.text("ALTER TABLE items ADD COLUMN lab_id INTEGER"))
+            if "created_at" not in existing_columns:
+                connection.execute(db.text(
+                    "ALTER TABLE items ADD COLUMN created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP"
+                ))
             if "lab_id" not in existing_area_columns:
                 connection.execute(db.text("ALTER TABLE areas ADD COLUMN lab_id INTEGER"))
             if "sds_url" not in existing_columns:

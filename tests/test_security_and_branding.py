@@ -1,6 +1,8 @@
 import unittest
 from datetime import date, timedelta
 from io import BytesIO
+from tempfile import TemporaryDirectory
+from pathlib import Path
 
 import pandas as pd
 
@@ -222,6 +224,47 @@ class SecurityAndBrandingTests(unittest.TestCase):
             self.assertEqual(client.get(f"/item/{item_id}").status_code, 200)
             client.post(f"/lab/{research_id}/select")
             self.assertEqual(client.get(f"/item/{item_id}").status_code, 404)
+
+    def test_diagnostic_workbook_import_is_lab_scoped_and_repeat_safe(self):
+        from diagnostic_import import import_diagnostic_workbooks
+
+        with self.app.test_client() as client:
+            self._login_admin(client)
+            with self.app.app_context():
+                diagnostic = Lab.query.filter_by(code="diagnostic").one()
+                research = Lab.query.filter_by(code="research").one()
+                diagnostic_id, research_id = diagnostic.id, research.id
+            with TemporaryDirectory() as folder:
+                valuation_path = Path(folder) / "Inventory_Valuation.xlsx"
+                biomedical_path = Path(folder) / "Biomedical_Inventory.xlsx"
+                with pd.ExcelWriter(valuation_path, engine="openpyxl") as writer:
+                    pd.DataFrame([{"Item Code": "R-001", "Item Description": "Diagnostic reagent",
+                                   "Qty On Hand": 2.5, "Unit Cost": 3.25,
+                                   "EXPIRY DATE": date(2027, 1, 1)}]).to_excel(
+                                       writer, sheet_name="valuation", index=False, startrow=3)
+                    pd.DataFrame([{"Item Code": "R-001", "Item Description": "Duplicate report row",
+                                   "Qty On Hand": 2}]).to_excel(
+                                       writer, sheet_name="slow moving report", index=False, startrow=3)
+                with pd.ExcelWriter(biomedical_path, engine="openpyxl") as writer:
+                    pd.DataFrame([
+                        {"ITEM DESCRIPTION": "Diagnostic analyzer", "ASSET ID": "D-001",
+                         "STATUS": "BREAKDOWN", "LOCATION": "Room 2"},
+                        {"ITEM DESCRIPTION": "Diagnostic centrifuge", "ASSET ID": "-"},
+                        {"ITEM DESCRIPTION": "Diagnostic microscope", "ASSET ID": "-"},
+                    ]).to_excel(
+                                       writer, sheet_name="Sheet1", index=False, startrow=6)
+                first = import_diagnostic_workbooks(valuation_path, biomedical_path)
+                second = import_diagnostic_workbooks(valuation_path, biomedical_path)
+            self.assertEqual(first["total_added"], 4)
+            self.assertEqual(second["total_added"], 0)
+            with self.app.app_context():
+                self.assertEqual(Item.query.filter_by(lab_id=diagnostic_id).count(), 4)
+                self.assertEqual(Item.query.filter_by(name="Diagnostic reagent", lab_id=research_id).count(), 0)
+                self.assertEqual(Item.query.filter_by(name="Diagnostic analyzer", lab_id=research_id).count(), 0)
+                self.assertEqual(Item.query.filter_by(inventory_id="D-001", lab_id=diagnostic_id).one().condition_status,
+                                 "Faulty")
+                self.assertEqual(Item.query.filter_by(name="Diagnostic centrifuge", lab_id=diagnostic_id).count(), 1)
+                self.assertEqual(Item.query.filter_by(name="Diagnostic microscope", lab_id=diagnostic_id).count(), 1)
 
     def test_dashboard_alerts_link_to_lab_filtered_records(self):
         with self.app.test_client() as client:
