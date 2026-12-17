@@ -1052,6 +1052,25 @@ def register_routes(app):
         def chart_points(field):
             return " ".join(f"{55 + index * 155},{164 - (entry[field] / chart_max) * 120:.1f}"
                             for index, entry in enumerate(trend))
+        since_dt = datetime.combine(since, datetime.min.time())
+        recent = (StockLedger.query.options(selectinload(StockLedger.lot).joinedload(StockLot.catalog_item),
+                                            selectinload(StockLedger.lot).joinedload(StockLot.location).joinedload(StockLocation.lab),
+                                            selectinload(StockLedger.performed_by), selectinload(StockLedger.destination_lab))
+                  .order_by(StockLedger.created_at.desc(), StockLedger.id.desc()).limit(10).all())
+        issue_rows = (db.session.query(StockLedger.destination_lab_id, db.func.count(StockLedger.id))
+                      .filter(StockLedger.action_type == "ISSUE", StockLedger.created_at >= since_dt,
+                              StockLedger.destination_lab_id.is_not(None))
+                      .group_by(StockLedger.destination_lab_id).all())
+        distribution_by_lab = dict(issue_rows)
+        distribution = [{"lab": lab, "count": distribution_by_lab.get(lab.id, 0)} for lab in labs]
+        issue_count = sum(distribution_by_lab.values())
+        central_balances = (db.session.query(StockLot.catalog_item_id, db.func.sum(StockLot.qty_on_hand))
+                            .join(StockLocation, StockLot.location_id == StockLocation.id)
+                            .filter(StockLocation.lab_id.is_(None), StockLot.status == "ACTIVE",
+                                    StockLot.qty_on_hand > 0,
+                                    db.or_(StockLot.expiry_date.is_(None), StockLot.expiry_date > today))
+                            .group_by(StockLot.catalog_item_id).all())
+        available = sum(1 for _, quantity in central_balances if quantity > 0)
         return render_template(
             "stock_dashboard.html", lab_rows=rows, trend=trend,
             total_items=StockCatalogItem.query.filter_by(is_active=True).count(),
@@ -1063,6 +1082,7 @@ def register_routes(app):
             issued_points=chart_points("issued"), labs=labs,
             selected_lab_id=selected_lab_id,
             units=units, selected_unit=selected_unit,
+            recent=recent, distribution=distribution, issue_count=issue_count, available=available,
         )
 
     @app.route("/stock-report.csv")
@@ -1219,18 +1239,41 @@ def register_routes(app):
         mark_expired_lots()
         db.session.commit()
         labs = Lab.query.filter_by(is_active=True).order_by(Lab.sort_order, Lab.name).all()
+        raw_lab_id = request.args.get("lab_id", "")
+        central = raw_lab_id == "store"
         lab_id = request.args.get("lab_id", type=int)
         if lab_id not in {lab.id for lab in labs}:
             lab_id = None
+        if raw_lab_id and raw_lab_id != "store" and lab_id is None:
+            central = False
         term = request.args.get("q", "").strip()
         status = request.args.get("status", "")
-        if status not in {"all", "low", "out", "expired", "expiring"}:
+        if status not in {"all", "available", "low", "out", "expired", "expiring"}:
             status = "all"
         action = request.args.get("action", "")
+        if action in {"returns", "count"}:
+            lots_query = (StockLot.query.join(StockLocation).join(StockCatalogItem).options(
+                selectinload(StockLot.catalog_item),
+                selectinload(StockLot.location).joinedload(StockLocation.lab),
+            ).filter(StockLot.qty_on_hand > 0))
+            if lab_id:
+                lots_query = lots_query.filter(StockLocation.lab_id == lab_id)
+            elif central:
+                lots_query = lots_query.filter(StockLocation.lab_id.is_(None))
+            elif action == "returns":
+                lots_query = lots_query.filter(StockLocation.lab_id.is_not(None))
+            if action == "returns":
+                lots_query = lots_query.filter(StockLot.status == "ACTIVE",
+                                               db.or_(StockLot.expiry_date.is_(None), StockLot.expiry_date > date.today()))
+            term = request.args.get("q", "").strip()
+            if term:
+                lots_query = lots_query.filter(db.or_(
+                    StockCatalogItem.name.ilike(f"%{term}%"), StockCatalogItem.sku.ilike(f"%{term}%")))
+            return render_template("stock_operations.html", labs=labs, lots=lots_query.order_by(
+                StockCatalogItem.name, StockLot.expiry_date, StockLot.id).all(), selected_lab=lab_id,
+                central=central, term=term, action=action)
         if action not in {"receive", "issue"}:
             action = ""
-        if term:
-            query = query.filter(db.or_(Item.name.ilike(f"%{term}%"), Item.inventory_id.ilike(f"%{term}%")))
         catalog_query = StockCatalogItem.query.filter_by(is_active=True)
         if term:
             catalog_query = catalog_query.filter(db.or_(StockCatalogItem.name.ilike(f"%{term}%"),
@@ -1248,14 +1291,16 @@ def register_routes(app):
         rows = []
         for catalog in catalogs:
             lab_ids = {lab.id for lab in labs}
-            if lab_id:
+            if central:
+                lab_ids = {None}
+            elif lab_id:
                 lab_ids = {lab_id}
             elif (catalog.id, None) in lots_by_item_lab:
                 lab_ids.add(None)
             for scoped_lab_id in sorted(lab_ids, key=lambda value: value or 0):
                 settings = settings_by_item.get(catalog.id, {})
                 lots = lots_by_item_lab.get((catalog.id, scoped_lab_id), [])
-                if scoped_lab_id not in settings and not lots:
+                if scoped_lab_id not in settings and not lots and status != "out":
                     continue
                 available_lots = [lot for lot in lots if lot.status == "ACTIVE" and
                                   (lot.expiry_date is None or lot.expiry_date > date.today())]
@@ -1263,12 +1308,14 @@ def register_routes(app):
                 setting = settings.get(scoped_lab_id)
                 threshold = setting.min_stock_threshold if setting else 0
                 par_level = setting.par_level if setting else 0
-                is_out = qty <= 0 and setting is not None
+                is_out = qty <= 0
                 is_low = threshold > 0 and qty < threshold
                 is_expired = any(lot.expiry_date and lot.expiry_date <= date.today() for lot in lots)
                 is_expiring = any(lot.status == "ACTIVE" and lot.expiry_date and
                                   date.today() < lot.expiry_date <= date.today() + timedelta(days=30) for lot in lots)
                 if status == "low" and not is_low:
+                    continue
+                if status == "available" and qty <= 0:
                     continue
                 if status == "out" and not is_out:
                     continue
@@ -1287,7 +1334,8 @@ def register_routes(app):
             recent_issues = recent_issues.filter_by(destination_lab_id=lab_id)
         recent_issues = (recent_issues.order_by(StockLedger.created_at.desc())
                          .limit(50).all())
-        return render_template("stock_inventory.html", labs=labs, rows=rows, selected_lab=lab_id,
+        return render_template("stock_inventory.html", labs=labs, rows=rows, selected_lab="store" if central else lab_id,
+                               central=central,
                                term=term, action=action, status=status, today=date.today(),
                                recent_issues=recent_issues)
 
@@ -1552,6 +1600,9 @@ def register_routes(app):
     def stock_lot_action(lot_id):
         action = request.form.get("action", "")
         reason = request.form.get("reason_code", "").strip()
+        quantity = request.form.get("quantity", type=float)
+        if action == "ADJUST" and not reason and quantity is not None:
+            reason = "COUNT_GAIN" if quantity > 0 else "COUNT_LOSS"
         allowed_reasons = {"EXPIRED", "DAMAGED", "CONTAMINATED", "RECALLED", "OTHER",
                            "COUNT_GAIN", "COUNT_LOSS", "DATA_CORRECTION"}
         if action in {"WASTE", "ADJUST"} and reason not in allowed_reasons:
@@ -1560,7 +1611,7 @@ def register_routes(app):
         try:
             lot = change_lab_lot(
                 lot_id=lot_id, action=action,
-                quantity=request.form.get("quantity", type=float), actor_id=current_user.id,
+                quantity=quantity, actor_id=current_user.id,
                 reason_code=reason or None, reference=request.form.get("reference"),
                 expected_qty=request.form.get("expected_qty") or None,
             )

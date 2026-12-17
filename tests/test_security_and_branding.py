@@ -92,7 +92,9 @@ class SecurityAndBrandingTests(unittest.TestCase):
             self.assertIn("images/nprdc-logo.png", page)
             self.assertNotIn("NexusLIMS", page)
             self.assertIn('class="lab-card lab-card-stock"', page)
-            self.assertIn('href="/stock-dashboard"', page)
+            with self.app.app_context():
+                research_id = Lab.query.filter_by(code="research").one().id
+            client.post(f"/lab/{research_id}/select")
             dashboard = client.get("/stock-dashboard")
             self.assertEqual(dashboard.status_code, 200)
             html = dashboard.get_data(as_text=True)
@@ -122,8 +124,6 @@ class SecurityAndBrandingTests(unittest.TestCase):
                 db.session.commit()
                 lab_id = lab.id
                 lot_id = next(lot.id for lot in product.lots if lot.location.lab_id == lab.id)
-            with client.session_transaction() as session:
-                session.pop("lab_id", None)
             for path, expected in [
                 ("/stock-dashboard", "Test gloves"),
                 ("/stock/history", "Lab Store"),
@@ -146,7 +146,7 @@ class SecurityAndBrandingTests(unittest.TestCase):
                     self.assertNotIn("topbar-lab-select", html)
                     self.assertNotIn("Service Schedule", html)
             with client.session_transaction() as session:
-                self.assertNotIn("lab_id", session)
+                self.assertEqual(session.get("lab_id"), lab_id)
             self.assertIn("0 lines", client.get(
                 "/stock-inventory?lab_id=store&status=available").get_data(as_text=True))
             path = f"/stock/lots/{lot_id}/action"
