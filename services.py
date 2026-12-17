@@ -356,6 +356,7 @@ SKIP_SHEETS = {
 
 
 def import_workbook(file_storage, lab_id):
+    """Stage the import. The caller commits the rows and audit entry together."""
     filename = file_storage.filename.lower()
 
     summary = {
@@ -378,7 +379,7 @@ def import_workbook(file_storage, lab_id):
         summary["sheets"].append({"name": file_storage.filename,
                                   "added": a, "updated": u, "skipped": s})
         summary["totals"] = {"added": a, "updated": u, "skipped": s}
-        db.session.commit()
+        db.session.flush()
         return summary
 
     # ---- Excel --------------------------------------------------------------
@@ -410,7 +411,7 @@ def import_workbook(file_storage, lab_id):
         summary["totals"]["updated"] += u
         summary["totals"]["skipped"] += s
 
-    db.session.commit()
+    db.session.flush()
     return summary
 
 

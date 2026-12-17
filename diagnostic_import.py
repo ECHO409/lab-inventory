@@ -110,7 +110,8 @@ def import_diagnostic_workbooks(valuation_path, biomedical_path):
             skipped += 1
             continue
         status = _text(row.get("STATUS")).upper()
-        condition = {"BREAKDOWN": "Faulty", "IDLE": "Idle", "NOT IN USE": "Not in Use"}.get(status, "In Use")
+        condition = {"BREAKDOWN": "Faulty", "IDLE": "Idle", "NOT IN USE": "Not in Use",
+                     "IN USE": "In Use"}.get(status, "Unconfirmed")
         details = []
         for label, field in (("Model", "MODEL/ MAKE"), ("Serial", "SERIAL NO."),
                              ("Service provider", "SERVICE PROVIDER"),
@@ -124,6 +125,7 @@ def import_diagnostic_workbooks(valuation_path, biomedical_path):
             lab_id=diagnostic.id, area_id=area.id, inventory_id=inventory_id,
             name=name[:200], category="Equipment", opening_qty=1, unit="units",
             location=location[:80] or None, condition_status=condition,
+            lot_serial=_code(row.get("SERIAL NO."))[:120] or None,
             service_due=_date(row.get("SERVICE DUE")), notes="\n".join(details) or None,
             is_archived=False,
         )

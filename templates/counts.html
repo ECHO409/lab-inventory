@@ -1,0 +1,33 @@
+{% extends "base.html" %}
+{% block title %}Stocktaking · MSU NPRDC{% endblock %}
+{% block content %}
+{% set stores = current_user.role == 'stock_staff' %}
+<h1 class="page-title">Stocktaking</h1>
+<p>Schedule a count by location, enter physical quantities and review differences before posting.</p>
+{% if stores %}
+<form method="post" class="filter-bar"><input type="hidden" name="csrf_token" value="{{ csrf_token() }}"><input type="hidden" name="submission_token" value="{{ submission_token() }}">
+<label>Location<select class="item-control" name="location" required>{% for l in locations %}<option value="{{ l.id }}">{{ l.lab.name if l.lab else 'Stores' }} · {{ l.name }}</option>{% endfor %}</select></label>
+<label>Due<input class="item-control" name="due" type="date" value="{{ today }}" required></label>
+<button class="btn btn-primary" name="action" value="schedule">Schedule count</button></form>{% endif %}
+<form class="ops-row"><select class="item-control" name="job" aria-label="Count session">{% for j in jobs %}<option value="{{ j.id }}" {% if j==job %}selected{% endif %}>#{{ j.id }} · {{ j.location.lab.name if j.location.lab else 'Stores' }} / {{ j.location.name }} · {{ j.due }} · {{ j.status }}</option>{% endfor %}</select><button class="btn btn-secondary">Open count</button></form>
+{% if job %}
+<section class="card card-pad ops-panel">
+<h2>Count #{{ job.id }} · {{ job.location.name }} · {{ job.status }}</h2>
+{% if stores and lots %}<label>Scan or type a lot number<input id="count-scan" class="item-control" autocomplete="off"></label><p id="scan-note" role="status"></p>{% endif %}
+<form method="post"><input type="hidden" name="csrf_token" value="{{ csrf_token() }}"><input type="hidden" name="submission_token" value="{{ submission_token() }}">
+<input type="hidden" name="job" value="{{ job.id }}"><input type="hidden" name="version" value="{{ job.version }}">
+<div class="table-wrap"><table class="data"><thead><tr><th>Product / lot</th><th>Recorded</th><th>Physical</th><th>Variance</th><th>Reason</th></tr></thead><tbody>
+{% for lot in lots %}
+<tr><td>{{ lot.catalog_item.name }} · {{ lot.lot_number }}</td><td>{{ lot.qty_on_hand|quantity }} {{ lot.catalog_item.unit }}<input type="hidden" name="expected{{ lot.id }}" value="{{ lot.qty_on_hand }}"></td>
+<td><input class="item-control" type="number" name="physical{{ lot.id }}" aria-label="Count {{ lot.lot_number }}" min="0" step="any" required data-expected="{{ lot.qty_on_hand }}" data-lot="{{ lot.lot_number }}" data-barcode="{{ lot.catalog_item.barcode or lot.catalog_item.sku }}"></td><td><output></output></td>
+<td><input class="item-control" aria-label="Reason {{ lot.lot_number }}" name="reason{{ lot.id }}" maxlength="200"></td></tr>
+{% endfor %}
+{% for line in job.lines %}
+<tr><td>{{ line.lot.catalog_item.name }} · {{ line.lot.lot_number }}</td><td>{{ line.expected|quantity }}</td><td>{{ line.physical|quantity }}</td><td>{{ (line.physical-line.expected)|round(6)|quantity }}</td><td>{{ line.reason }}</td></tr>
+{% endfor %}
+</tbody></table></div>
+{% if stores and lots %}<button class="btn btn-primary" name="action" value="submit">Review differences</button>
+{% elif stores and job.status == 'Review' %}<button class="btn btn-primary" name="action" value="post">Post reviewed adjustments</button> <button class="btn btn-secondary" name="action" value="recount">Recount</button>{% endif %}
+</form></section>
+{% endif %}
+{% endblock %}

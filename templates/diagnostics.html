@@ -1,0 +1,56 @@
+{% extends "base.html" %}
+{% from "diagnostic_icons.html" import icon %}
+{% block title %}Workbook review · Diagnostic Lab{% endblock %}
+{% block breadcrumb %}<a href="{{ url_for('index') }}">Diagnostic Lab</a> / Workbook review{% endblock %}
+{% block content %}
+<section class="dx">
+  <h1 class="page-title">Workbook review</h1>
+  <p>Source figures from Inventory Valuation and Biomedical Inventory. Open a linked item for its live record.</p>
+  <nav class="dx-launch" aria-label="Workbook views">
+  {% for key, (label, records) in views.items() %}
+    <a href="{{ url_for('diagnostics', view=key) }}" {% if view == key %}aria-current="page"{% endif %}>
+      {{ icon(key) }} {{ label }} <strong>{{ records|length }}</strong>
+    </a>
+  {% endfor %}
+  </nav>
+  {% if view == 'review' %}
+  <aside>Valuation rows outside the item list
+    {% for line, label, value in exceptions %}<div>Row {{ line }} · {{ label }} <b>{{ '{:,.4f}'.format(value) }}</b></div>{% endfor %}
+  </aside>
+  {% elif view == 'slow' %}<p>These items are already included in stock. Quantities come from the valuation sheet.</p>
+  {% elif view == 'equipment' %}<p>Equipment is grouped by source status. EQU-DIAG codes identify rows without an asset ID.</p>
+  {% else %}<p>Groups are suggested from item names. Select a group to narrow the list.</p>{% endif %}
+  <form method="get">
+    <input type="hidden" name="view" value="{{ view }}">
+    <input class="input" type="search" name="q" value="{{ q }}" placeholder="Search name, code, serial or notes" aria-label="Search workbook">
+    {% for field, label, options, selected in [('group','All groups',groups,group), ('state','All date statuses',states,state)] %}
+    <select class="select" name="{{ field }}" aria-label="{{ label }}">
+      <option value="">{{ label }}</option>
+      {% for option in options %}<option {% if selected == option %}selected{% endif %}>{{ option }}</option>{% endfor %}
+    </select>
+    {% endfor %}
+    <button class="btn btn-primary">Filter</button>
+    <a href="{{ url_for('diagnostics', view=view) }}">Reset</a>
+  </form>
+  <p>{{ rows|length }} of {{ views[view][1]|length }} records · Due soon covers 90 days for expiry and 30 days for service.</p>
+  <div class="dx-scroll" tabindex="0" role="region" aria-label="Workbook results">
+  <table>
+    <thead><tr><th>Item / source row</th><th>Group or status</th><th>{{ 'Serial / model' if view == 'equipment' else 'Quantity or serial' }}</th><th>{{ 'Service due' if view == 'equipment' else 'Expiry / service' }}</th><th>Review notes</th></tr></thead>
+    <tbody>
+    {% for r in rows %}
+    {% set item_id = links.get((r.code, r.name)) %}
+    <tr>
+      <td>{% if item_id %}<a href="{{ url_for('item_detail', item_id=item_id) }}">{{ r.name }}</a>{% else %}<b>{{ r.name }}</b>{% endif %}
+      <small>{{ r.code }} · {{ 'Sheet1' if r.asset else 'Valuation' }} #{{ r.line }} · {{ r.location or 'No location' }}</small></td>
+      <td>{{ r.group }}{% if r.slow %}<small>Slow moving</small>{% endif %}</td>
+      <td>{% if r.asset %}{{ r.serial or '—' }}<small>{{ r.model }}</small>{% else %}{{ r.qty|quantity }}<small>Value {{ '{:,.4f}'.format(r.value) if r.value != '' else '—' }}</small>{% endif %}</td>
+      <td><span data-state="{{ r.state }}">{{ r.state }}</span><small>{{ r.due.strftime('%d %b %Y') if r.due else '—' }}</small></td>
+      <td>{{ r.flags or '—' }}
+      {% if r.asset or r.comments %}<details><summary>Source details</summary>{{ r.provider }} · {{ r.frequency }} · Last service {{ r.last or 'unknown' }}<br>{{ r.comments }}</details>{% endif %}</td>
+    </tr>
+    {% else %}<tr><td colspan="5">No matches. Reset filters or try another item code.</td></tr>{% endfor %}
+    </tbody>
+  </table>
+  </div>
+</section>
+{% endblock %}

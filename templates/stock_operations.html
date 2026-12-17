@@ -29,6 +29,7 @@
     </div>
     <form method="post" class="store-operation" action="{{ url_for('stock_lot_action', lot_id=lot.id) }}" data-confirm="Record this stock change for lot {{ lot.lot_number }}?">
         <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+        <input type="hidden" name="submission_token" value="{{ submission_token() }}">
         <input type="hidden" name="action" value="{{ 'RETURN' if returning else 'ADJUST' }}">
         {% if not returning %}<input type="hidden" name="expected_qty" value="{{ lot.qty_on_hand }}">{% endif %}
         <label>{{ 'Return quantity' if returning else 'Count difference (+/−)' }}

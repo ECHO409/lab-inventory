@@ -3,10 +3,11 @@
 {% block breadcrumb %}<span class="sep">/</span><span>Issue Stock</span>{% endblock %}
 {% block content %}
 <div class="page-header"><div><h1 class="page-title">Issue Stock to a Lab</h1><div class="page-sub">Stock is allocated from the earliest-expiring eligible lots first.</div></div></div>
-<form method="post" class="card card-pad stock-operation-form">
+{% if current_user.role == 'admin' %}<p class="card card-pad">Read-only preview. Stores records deliveries and issues.</p>{% endif %}
+<form method="post" class="card card-pad stock-operation-form"><input type="hidden" name="submission_token" value="{{ submission_token() }}">
     <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
     <div class="stock-form-grid">
-        <div><label for="catalog_item_id">Item / SKU</label><select id="catalog_item_id" name="catalog_item_id" class="item-control" required><option value="">Select catalog item</option>{% for item in catalog %}<option value="{{ item.id }}" {% if selected_item_id == item.id %}selected{% endif %}>{{ item.sku }} — {{ item.name }} ({{ item.unit }})</option>{% endfor %}</select></div>
+        <div><label for="catalog_item_id">Item / SKU</label><select id="catalog_item_id" data-lookup="{{ url_for('stock_code_lookup') }}" name="catalog_item_id" class="item-control" required><option value="">Select catalog item</option>{% for item in catalog %}<option value="{{ item.id }}" {% if selected_item_id == item.id %}selected{% endif %}>{{ item.sku }} — {{ item.name }} ({{ item.unit }})</option>{% endfor %}</select></div>
         <div><label for="destination_lab_id">Destination lab</label><select id="destination_lab_id" name="destination_lab_id" class="item-control" required><option value="">Select destination</option>{% for lab in labs %}<option value="{{ lab.id }}" {% if selected_lab_id == lab.id %}selected{% endif %}>{{ lab.name }}</option>{% endfor %}</select></div>
         <div><label for="quantity">Quantity requested</label><input id="quantity" name="quantity" type="number" min="0.000001" step="any" value="{{ requested_quantity or '' }}" class="item-control" required></div>
         <div><label for="issued_to">Receiving staff member</label><input id="issued_to" name="issued_to" maxlength="120" class="item-control" required></div>
@@ -14,7 +15,7 @@
     </div>
     <div id="fefo-preview" class="stock-fefo-preview" aria-live="polite">Select an item to preview available central lots in FEFO order.</div>
     {% if not catalog %}<p class="flash flash-warning">The stock catalog is empty. An administrator needs to add catalog items first.</p>{% endif %}
-    <div class="stock-form-actions"><a href="{{ url_for('stock_inventory') }}" class="btn btn-secondary">Cancel</a><button class="btn btn-primary" type="submit" {% if not catalog %}disabled{% endif %}>Issue with FEFO</button></div>
+    <div class="stock-form-actions"><a href="{{ url_for('stock_inventory') }}" class="btn btn-secondary">Cancel</a><button class="btn btn-primary" type="submit" {% if current_user.role=='admin' %}disabled{% endif %} {% if not catalog %}disabled{% endif %}>Issue with FEFO</button></div>
 </form>
 <script>
 (() => {

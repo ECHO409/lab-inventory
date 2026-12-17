@@ -17,7 +17,7 @@
 <div class="card card-pad" role="status" style="margin-bottom:16px">Import destination: <strong>{{ CURRENT_LAB.name if CURRENT_LAB else 'Select a laboratory first' }}</strong></div>
 
 <div class="card card-pad" style="max-width:760px;">
-    <form method="post" enctype="multipart/form-data">
+    <form method="post" enctype="multipart/form-data"><input type="hidden" name="submission_token" value="{{ submission_token() }}">
         <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
 
         <div class="field">
@@ -100,7 +100,7 @@
     <h3 class="section-title">Bulk SDS PDF Import</h3>
     <p class="page-sub">Place PDFs in <span class="mono">sds_downloads/</span>, or select multiple Fisher Scientific
         PDFs below. Filenames containing the inventory item name are matched automatically.</p>
-    <form method="post" action="{{ url_for('bulk_sds_import') }}" enctype="multipart/form-data">
+    <form method="post" action="{{ url_for('bulk_sds_import') }}" enctype="multipart/form-data"><input type="hidden" name="submission_token" value="{{ submission_token() }}">
         <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
         <div class="field">
             <label>Fisher Scientific SDS PDFs</label>
@@ -111,7 +111,7 @@
             <a class="btn btn-ghost" href="{{ url_for('sds_library') }}">Open SDS Library</a>
         </div>
     </form>
-    <form method="post" action="{{ url_for('sync_reviewed_sds') }}" style="margin-top:10px;">
+    <form method="post" action="{{ url_for('sync_reviewed_sds') }}" style="margin-top:10px;"><input type="hidden" name="submission_token" value="{{ submission_token() }}">
         <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
         <button type="submit" class="btn btn-primary">Sync Reviewed SDS PDFs &amp; Briefs</button>
     </form>

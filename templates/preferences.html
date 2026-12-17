@@ -1,0 +1,14 @@
+{% extends "base.html" %}
+{% block content %}
+<h1 class="page-title">My workspace</h1>
+<form method="post" class="filter-bar"><input type="hidden" name="csrf_token" value="{{ csrf_token() }}"><input type="hidden" name="submission_token" value="{{ submission_token() }}">
+<label>Full name<input class="item-control" name="name" maxlength="120" value="{{ current_user.full_name or current_user.username }}" required></label>
+<button class="btn btn-primary">Save profile</button></form>
+<section class="card card-pad ops-panel">
+<h2>On this device</h2>
+<label>Appearance<select class="item-control" id="appearance"><option value="light">Light</option><option value="dark">Dark</option></select></label>
+<p>Press / to search, Alt + N for notifications or Escape to close navigation. Use the star on a filtered view or item to pin it here.</p>
+<h2>Favourites and saved filters</h2><div id="pins"></div>
+<button type="button" class="btn btn-secondary" id="show-widgets">Restore hidden widgets</button>
+</section>
+{% endblock %}

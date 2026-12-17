@@ -9,21 +9,24 @@ from flask_login import current_user, login_required
 from sqlalchemy.orm import joinedload, selectinload
 from sqlalchemy.orm.exc import StaleDataError
 
-from models import (db, Lab, LabStockSetting, PurchaseEvent, PurchaseOrder,
+from models import (db, Lab, LabStockSetting, PurchaseEvent, PurchaseOrder, SupplyRequest, RequestEvent,
                     StockCatalogItem, StockLocation, StockLot)
 
 buy = Blueprint("buy", __name__, url_prefix="/procurement")
 INCOMING = ("Ordered", "Partial")
 OPEN = ("Pending", "Approved", *INCOMING)
 TRANSITIONS = {
-    "Pending": ("Approved", "Rejected", "Cancelled"),
+    "Pending": ("Ordered", "Cancelled"),
     "Approved": ("Ordered", "Cancelled"),
     "Ordered": ("Cancelled",),
+    "Partial": ("Cancelled",),
 }
 
 
 @buy.before_request
 def restrict_procurement_access():
+    if request.method == "POST" and current_user.role != "procurement":
+        abort(403)
     if current_user.role not in {"admin", "procurement"}:
         abort(403)
 
@@ -51,6 +54,12 @@ def apply_receipt(order_id, lot):
     order.received += amount
     order.status = "Received" if not order.remaining else "Partial"
     event(order, f"Received {amount:f} against lot {lot.lot_number}", lot)
+    if order.supply:
+        supply = order.supply
+        if order.status == "Received":
+            supply.stage = "Stores"
+        db.session.add(RequestEvent(supply=supply, user_id=current_user.id,
+            note=f"PO-{order.id} · received {amount:f} at Stores · {order.status}"))
 
 
 def shortages(orders):
@@ -104,17 +113,18 @@ def dashboard():
             totals[order.currency] += order.remaining * order.unit_price
     groups = {
         "all": orders,
-        "pending": [o for o in orders if o.status == "Pending"],
-        "approved": [o for o in orders if o.status == "Approved"],
+        "draft": [o for o in orders if o.status in ("Pending", "Approved")],
         "incoming": [o for o in orders if o.status in INCOMING],
         "late": [o for o in orders if o.status in INCOMING and o.due < today],
         "received": [o for o in orders if o.status == "Received"],
     }
     group = request.args.get("view", "all")
     term = request.args.get("q", "").strip()
+    queue = SupplyRequest.query.filter_by(stage="Procurement").order_by(SupplyRequest.id).all()
+    selected = next((r for r in queue if r.id == request.args.get("req", type=int)), None)
     visible = [o for o in groups.get(group, orders)
                if term.casefold() in f"PO-{o.id} {o.item.name} {o.item.sku} {o.supplier}".casefold()]
-    return render_template("procurement.html", needs=needs, orders=visible, groups=groups,
+    return render_template("procurement.html", needs=needs, orders=visible, groups=groups, queue=queue, selected=selected,
                            totals=totals, today=today, term=term, group=group, transitions=TRANSITIONS,
                            catalog=StockCatalogItem.query.filter_by(is_active=True).order_by(StockCatalogItem.name).all(),
                            suppliers=sorted({s for s, in db.session.query(StockLot.supplier).distinct() if s}
@@ -149,14 +159,24 @@ def create():
             raise ValueError("Choose today or a future delivery date.")
         order = PurchaseOrder(item=item, supplier=supplier, quantity=positive_number("quantity", 6),
                               unit_price=positive_number("unit_price", 4), currency=currency, due=due,
-                              requested_by=current_user.id, status="Pending")
+                              requested_by=current_user.id, status="Ordered")
+        if request.form.get("req"):
+            supply = SupplyRequest.query.filter_by(id=request.form.get("req", type=int)).with_for_update().first_or_404()
+            if supply.stage != "Procurement" or supply.item_id != item.id or supply.remaining != order.quantity:
+                raise ValueError("Check the outstanding requisition and quantity.")
+            supply.order = order
+            supply.stage = "On order"
+            db.session.add(RequestEvent(supply=supply, user_id=current_user.id, note=f"Ordered from {supplier}"))
         event(order, note)
         db.session.commit()
-        flash(f"PO-{order.id} submitted for administrator approval.", "success")
+        flash(f"PO-{order.id} recorded. Stores can receive deliveries.", "success")
+    except StaleDataError:
+        db.session.rollback()
+        flash("This request has already changed. Refresh the queue.", "error")
     except ValueError as exc:
         db.session.rollback()
         flash(str(exc), "error")
-    return redirect(url_for("buy.dashboard", view="pending"))
+    return redirect(url_for("buy.dashboard", view="incoming"))
 
 
 @buy.post("/orders/<int:order_id>")
@@ -165,14 +185,17 @@ def update(order_id):
     order = PurchaseOrder.query.filter_by(id=order_id).with_for_update().first_or_404()
     status = request.form.get("status")
     note = request.form.get("note", "").strip()
-    if status in ("Approved", "Rejected") and current_user.role != "admin":
-        abort(403)
     if status not in TRANSITIONS.get(order.status, ()):
         abort(409)
     if not 1 <= len(note) <= 300:
         flash("Record a decision or supplier reference of up to 300 characters.", "error")
     else:
         order.status = status
+        if status == "Cancelled" and order.supply:
+            supply = order.supply
+            supply.stage = "Stores"
+            db.session.add(RequestEvent(supply=supply, user_id=current_user.id,
+                                        note=f"PO-{order.id} cancelled · {note}"))
         event(order, note)
         try:
             db.session.commit()

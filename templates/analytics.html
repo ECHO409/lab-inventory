@@ -1,0 +1,34 @@
+{% extends "base.html" %}
+{% block title %}Analytics · MSU NPRDC{% endblock %}
+{% block content %}
+<div class="page-header"><div><h1 class="page-title">MSU NPRDC · Analytics</h1>
+<p>{{ start }} – {{ end }} · Balances and equipment as at {{ today }}. Lab filters apply to inventory and usage. Purchasing covers all facilities.</p></div>
+<button class="btn btn-secondary" onclick="window.print()">Print / Save PDF</button></div>
+<form class="filter-bar">
+<label>From<input class="item-control" type="date" name="start" value="{{ start }}"></label>
+<label>To<input class="item-control" type="date" name="end" value="{{ end }}"></label>
+{% if labs %}<label>Inventory scope<select class="item-control" name="lab"><option value="">All labs</option>{% for lab in labs %}<option value="{{ lab.id }}" {% if request.args.get('lab',type=int)==lab.id %}selected{% endif %}>{{ lab.name }}</option>{% endfor %}</select></label>{% endif %}
+<button class="btn btn-primary">Apply</button><button name="format" value="csv" class="btn btn-secondary">Download CSV</button>
+</form>
+{% if current_user.role == 'admin' %}
+<details class="card card-pad ops-panel"><summary>Manage monthly budgets</summary>
+<p>Budgets track commitments across facilities without blocking orders.</p>
+<form method="post" action="{{ url_for('ops.budget') }}" class="ops-row">
+<input type="hidden" name="csrf_token" value="{{ csrf_token() }}"><input type="hidden" name="submission_token" value="{{ submission_token() }}">
+<label>Month<input class="item-control" type="month" name="month" value="{{ today.strftime('%Y-%m') }}" required></label>
+<label>Currency<input class="item-control" name="currency" value="USD" pattern="[A-Za-z]{3}" required></label>
+<label>Budget<input class="item-control" type="number" min="0.0001" step="any" name="amount" required></label>
+<button class="btn btn-primary">Save budget</button></form></details>
+{% endif %}
+<div class="report-grid">
+{% for title, rows in reports.items() %}
+<section class="card card-pad" data-widget="{{ title }}">
+<h2>{{ title }}</h2>
+{% if rows %}{% set peak = (rows|max(attribute=1))[1] or 1 %}
+{% for name,value in rows %}
+<div class="report-bar"><span>{{ name or 'Unknown' }}</span><b>{{ value|round(6)|quantity }}</b><meter min="0" max="{{ peak }}" value="{{ value }}" aria-label="{{ name }}"></meter></div>
+{% endfor %}
+{% else %}<p>No matching records.</p>{% endif %}
+</section>
+{% endfor %}</div>
+{% endblock %}

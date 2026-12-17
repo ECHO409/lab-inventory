@@ -1,0 +1,16 @@
+[Unit]
+Description=MSU NPRDC inventory
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+User=inventory
+WorkingDirectory=/opt/lab-inventory
+EnvironmentFile=/etc/lab-inventory.env
+ExecStart=/opt/lab-inventory/.venv/bin/gunicorn --workers 1 --threads 6 --timeout 90 --bind 127.0.0.1:8000 --access-logfile - --error-logfile - app:app
+Restart=on-failure
+RestartSec=10
+UMask=0077
+
+[Install]
+WantedBy=multi-user.target

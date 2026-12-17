@@ -6,6 +6,7 @@ from argon2 import PasswordHasher
 from argon2.exceptions import VerifyMismatchError, InvalidHashError
 from sqlalchemy import case, func, select, LargeBinary, CheckConstraint, event, Index, text
 from sqlalchemy.ext.hybrid import hybrid_property
+from sqlalchemy.orm import column_property
 
 db = SQLAlchemy()
 ph = PasswordHasher()
@@ -102,6 +103,7 @@ UNITS = ["each", "box", "bottle", "pack", "kit",
 
 CONDITION_STATUSES = [
     "Active", "New", "Good", "Fair", "Faulty", "Out of Service",
+    "In Use", "Idle", "Not in Use", "Unconfirmed",
     "Quarantined", "Near Expiry", "Expired",
     "Awaiting Repair", "Awaiting Disposal", "Disposed / Decommissioned",
 ]
@@ -166,6 +168,8 @@ class Item(db.Model):
 
     @hybrid_property
     def current_qty(self):
+        if self.lot_balance is not None:
+            return self.lot_balance
         opening_qty = Decimal(str(self.opening_qty or 0))
         qty_in = sum(
             (Decimal(str(transaction.qty_in or 0)) for transaction in self.transactions),
@@ -183,7 +187,7 @@ class Item(db.Model):
                   .where(Transaction.item_id == cls.id).scalar_subquery())
         qty_out = (select(func.coalesce(func.sum(Transaction.qty_out), 0.0))
                    .where(Transaction.item_id == cls.id).scalar_subquery())
-        return func.coalesce(cls.opening_qty, 0.0) + qty_in - qty_out
+        return func.coalesce(cls.lot_balance, func.coalesce(cls.opening_qty, 0.0) + qty_in - qty_out)
 
     @hybrid_property
     def stock_status(self):
@@ -360,6 +364,20 @@ class StockLot(db.Model):
     )
 
 
+# Only explicitly linked master records use physical lot balances. Other labs
+# holding this catalog item are excluded from the linked record's total.
+Item.lot_balance = column_property(
+    select(func.coalesce(func.sum(StockLot.qty_on_hand), 0.0))
+    .select_from(StockCatalogItem)
+    .outerjoin(StockLocation, StockLocation.lab_id == Item.lab_id)
+    .outerjoin(StockLot, db.and_(StockLot.catalog_item_id == StockCatalogItem.id,
+                                 StockLot.location_id == StockLocation.id))
+    .where(StockCatalogItem.legacy_item_id == Item.id)
+    .group_by(StockCatalogItem.id)
+    .correlate(Item).scalar_subquery()
+)
+
+
 class StockLedger(db.Model):
     __tablename__ = "stock_ledger"
 
@@ -437,6 +455,86 @@ class PurchaseOrder(db.Model):
     @property
     def remaining(self):
         return self.quantity - self.received
+
+
+class PurchaseBudget(db.Model):
+    id = db.Column(db.Integer, primary_key=True)
+    month = db.Column(db.Date, nullable=False)
+    currency = db.Column(db.String(3), nullable=False)
+    amount = db.Column(db.Numeric(16, 4), nullable=False)
+    __table_args__ = (db.UniqueConstraint("month", "currency"),)
+
+
+class SupplyRequest(db.Model):
+    id = db.Column(db.Integer, primary_key=True)
+    lab_id = db.Column(db.ForeignKey("labs.id"), nullable=False, index=True)
+    lab = db.relationship("Lab")
+    user_id = db.Column(db.ForeignKey("users.id"), nullable=False, index=True)
+    requester = db.relationship("User")
+    item_id = db.Column(db.ForeignKey("stock_catalog_items.id"), nullable=False)
+    item = db.relationship("StockCatalogItem")
+    quantity = db.Column(db.Numeric(18, 6), nullable=False)
+    sent = db.Column(db.Numeric(18, 6), nullable=False, default=0)
+    confirmed = db.Column(db.Numeric(18, 6), nullable=False, default=0)
+    stage = db.Column(db.String(20), nullable=False, default="Stores", index=True)
+    order_id = db.Column(db.ForeignKey("purchase_orders.id"), unique=True)
+    order = db.relationship("PurchaseOrder", backref=db.backref("supply", uselist=False))
+    version = db.Column(db.Integer, nullable=False)
+    __mapper_args__ = {"version_id_col": version}
+    __table_args__ = (CheckConstraint("quantity > 0 AND sent <= quantity AND confirmed <= sent AND confirmed >= 0"),)
+
+    @property
+    def remaining(self):
+        return self.quantity - self.sent
+
+
+class RequestEvent(db.Model):
+    id = db.Column(db.Integer, primary_key=True)
+    request_id = db.Column(db.ForeignKey("supply_request.id"), nullable=False, index=True)
+    supply = db.relationship("SupplyRequest", backref=db.backref("events", order_by="RequestEvent.id"))
+    user_id = db.Column(db.ForeignKey("users.id"), nullable=False)
+    user = db.relationship("User")
+    note = db.Column(db.String(500), nullable=False)
+    created_at = db.Column(db.DateTime, default=datetime.utcnow, nullable=False)
+
+
+class EquipmentEvent(db.Model):
+    id = db.Column(db.Integer, primary_key=True)
+    item_id = db.Column(db.ForeignKey("items.id"), nullable=False, index=True)
+    item = db.relationship("Item", backref=db.backref("service_events", order_by="EquipmentEvent.id.desc()"))
+    user_id = db.Column(db.ForeignKey("users.id"), nullable=False)
+    user = db.relationship("User")
+    kind = db.Column(db.String(30), nullable=False)
+    note = db.Column(db.String(500), nullable=False)
+    created_at = db.Column(db.DateTime, default=datetime.utcnow, nullable=False)
+
+
+class CountSession(db.Model):
+    id = db.Column(db.Integer, primary_key=True)
+    location_id = db.Column(db.ForeignKey("stock_locations.id"), nullable=False)
+    location = db.relationship("StockLocation")
+    due = db.Column(db.Date, nullable=False)
+    status = db.Column(db.String(15), nullable=False, default="Scheduled")
+    version = db.Column(db.Integer, nullable=False)
+    __mapper_args__ = {"version_id_col": version}
+
+
+class CountLine(db.Model):
+    id = db.Column(db.Integer, primary_key=True)
+    session_id = db.Column(db.ForeignKey("count_session.id"), nullable=False, index=True)
+    session = db.relationship("CountSession", backref=db.backref("lines", order_by="CountLine.id"))
+    lot_id = db.Column(db.ForeignKey("stock_lots.id"), nullable=False)
+    lot = db.relationship("StockLot")
+    expected = db.Column(db.Float, nullable=False)
+    physical = db.Column(db.Float, nullable=False)
+    reason = db.Column(db.String(200), nullable=False)
+    __table_args__ = (db.UniqueConstraint("session_id", "lot_id"),)
+
+
+class Submission(db.Model):
+    token = db.Column(db.String(36), primary_key=True)
+    user_id = db.Column(db.ForeignKey("users.id"), nullable=False)
+    created_at = db.Column(db.DateTime, default=datetime.utcnow, nullable=False)
 
 
 class PurchaseEvent(db.Model):

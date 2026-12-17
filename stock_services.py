@@ -98,6 +98,7 @@ def issue_fefo(*, catalog_item_id, destination_lab_id, issued_to, quantity, refe
         raise StockOperationError("Requested quantity must be greater than zero.")
 
     lots = (active_lots_query(catalog.id, None)
+            .filter(StockLocation.lab_id.is_(None), StockLocation.is_active.is_(True))
             .order_by(case((StockLot.expiry_date.is_(None), 1), else_=0),
                       StockLot.expiry_date.asc(), StockLot.received_at.asc(), StockLot.id.asc())
             .with_for_update().all())
@@ -156,6 +157,8 @@ def issue_fefo(*, catalog_item_id, destination_lab_id, issued_to, quantity, refe
         ])
         remaining -= moved
     db.session.add_all(ledger_rows)
+    if catalog.legacy_item_id and catalog.legacy_item.lab_id == destination.id:
+        catalog.legacy_item.is_archived = False
     return ledger_rows
 
 

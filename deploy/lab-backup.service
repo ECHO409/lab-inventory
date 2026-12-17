@@ -1,0 +1,10 @@
+[Unit]
+Description=Snapshot the inventory database
+
+[Service]
+Type=oneshot
+User=inventory
+WorkingDirectory=/opt/lab-inventory
+EnvironmentFile=/etc/lab-inventory.env
+ExecStart=/opt/lab-inventory/.venv/bin/python maintenance.py
+UMask=0077

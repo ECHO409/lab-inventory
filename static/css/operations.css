@@ -1,0 +1,49 @@
+[hidden] {display:none!important}
+.ops-bell {position:relative}
+.request-badge {position:absolute;right:-6px;top:-5px;background:#a83032;color:#fff;font-size:11px;border-radius:12px;min-width:18px;padding:1px 4px;text-align:center}
+.ops-panel {margin:16px 0;overflow-wrap:anywhere}
+.ops-panel summary {color:var(--accent);font-weight:650;cursor:pointer}
+.ops-panel details {padding-top:14px}
+.ops-row,.ops-tools {display:flex;align-items:end;gap:10px;flex-wrap:wrap;margin:12px 0}
+.ops-tools {justify-content:flex-end;margin:0 0 14px}
+.ops-tools:empty {display:none}
+.ops-tools .workspace-tool,.app .collapse-nav {font-size:12px;min-height:32px;padding:6px 10px}
+.ops-bell {display:grid;place-items:center;width:34px;height:34px;flex:none;color:var(--accent);background:var(--accent-soft);border-radius:50%}
+.ops-row label {flex:1 1 160px;min-width:0}
+.ops-row input,.ops-row select {display:block;width:100%}
+.report-grid {display:grid;gap:18px;grid-template-columns:repeat(auto-fit,minmax(min(100%,340px),1fr));align-items:start}
+.report-bar {display:grid;grid-template-columns:1fr auto;gap:4px;margin:14px 0;overflow-wrap:anywhere}
+.report-bar meter {width:100%;grid-column:1/-1;accent-color:var(--accent)}
+.report-bar meter::-webkit-meter-optimum-value {background:#11877b}
+#connectivity {background:#fff1c9;color:#593b00;padding:14px;border-radius:10px;margin:12px 0}
+form[aria-busy=true] {opacity:.72;cursor:progress;pointer-events:none}
+form[aria-busy=true]::after {content:"Saving…";display:block;padding:6px;font-weight:600}
+dialog {border:none;border-radius:16px;max-width:min(92vw,550px)}
+dialog video {display:block;width:100%;max-height:65vh;margin-bottom:10px}
+.widget {position:relative}
+.widget .widget-hide {position:absolute;right:2px;top:2px;opacity:0;min-height:24px;min-width:24px;padding:0}
+.widget:hover .widget-hide,.widget .widget-hide:focus-visible {opacity:1}
+@media(hover:none){.widget .widget-hide {opacity:.75}}
+@media screen {
+  .app.expanded {grid-template-columns:1fr}
+  .app.expanded .sidebar,.app.expanded .topbar {display:none}
+  .app.expanded .content {max-width:none}
+  .app.expanded .ops-tools {position:sticky;top:0;z-index:30;background:var(--bg)}
+  html[data-theme=dark] {color-scheme:dark;--bg:#101e29;--surface:#192e3b;--surface-2:#203946;--ink:#eef8ff;--ink-2:#d5e5ef;--border:#37505c;--muted:#b5cbd8;--accent:#8fe6cf;--accent-soft:#173f41}
+  [data-theme=dark] .app :is(.content,.topbar,.card,.item-panel,.item-action-form,.filter-bar,.table-wrap,.kpi,.tile,.stock-panel,.store-metric,.stock-kpi,.stock-form-grid,.stock-table,.dx-launch a,.dx-scroll,.purchase-overview a,.btn-secondary,table,td,th,input,select,textarea) {background-color:var(--surface)!important;color:var(--ink)!important;border-color:var(--border)!important}
+  [data-theme=dark] .app :is(.page-title,.page-sub,.stock-page-header h1,.stock-panel-heading,.kpi-value,.kpi-label,.tile-value,.tile-label,.item-detail-title,.item-panel-title,.card h2,.store-metric strong,.dx,.dx p,.dx small,.purchase-overview strong,.search-results strong,.link) {color:var(--ink)}
+  [data-theme=dark] .app .btn-primary {background:#086e66;color:white}
+  [data-theme=dark] .app :is(.dashboard-alerts,.dx aside,.flash,.badge) {color:#163241}
+}
+@media screen and (min-width:901px) {
+  .app.compact-nav {grid-template-columns:1fr}
+  .app.compact-nav .sidebar {display:none}
+}
+@media(max-width:900px){.app .collapse-nav {display:none}}
+@media print {
+  .app,.app .main,.app .content {height:auto!important;display:block!important;overflow:visible!important}
+  .sidebar,.app .topbar,.ops-tools,.workspace-tool,form.filter-bar,.page-header button,.ops-row,.ops-panel button {display:none!important}
+  .report-grid {display:block}
+  .report-grid section {break-inside:avoid}
+  .report-grid [hidden] {display:block!important}
+}

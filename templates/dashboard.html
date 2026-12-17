@@ -11,7 +11,7 @@
 {% set has_alerts = expired or near_expiry or archived_count or service_overdue or service_due_30 %}
 <div class="page-header">
     <div>
-        <h1 class="page-title">Dashboard</h1>
+        <h1 class="page-title">{% if CURRENT_LAB.code == 'diagnostic' %}Diagnostic Lab{% else %}Dashboard{% endif %}</h1>
         <div class="page-sub">Live summary from the Master Inventory</div>
     </div>
     <span class="dashboard-avatar" aria-label="{{ current_user.full_name or current_user.username }}">
@@ -19,6 +19,15 @@
     </span>
 </div>
 
+{% if CURRENT_LAB.code == 'diagnostic' %}
+{% from "diagnostic_icons.html" import icon %}
+<div class="dx-launch">
+    <a href="{{ url_for('diagnostics') }}">{{ icon('stock') }} Stock workbook</a>
+    <a href="{{ url_for('diagnostics', view='slow') }}">{{ icon('slow') }} Slow moving</a>
+    <a href="{{ url_for('diagnostics', view='equipment') }}">{{ icon('equipment') }} Biomedical assets</a>
+    <a href="{{ url_for('diagnostics', view='review') }}">{{ icon('review') }} Check data</a>
+</div>
+{% endif %}
 {% if has_alerts %}
 <section class="dashboard-alerts" aria-label="Inventory alerts">
     <div class="dashboard-alerts-heading">

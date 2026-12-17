@@ -1,0 +1,26 @@
+{% extends "base.html" %}
+{% block title %}{{ mode }} · MSU NPRDC{% endblock %}
+{% block content %}
+<h1 class="page-title">{{ mode }}</h1>
+{% if mode == "Notifications" %}
+<p>Current tasks and exceptions · open a row to investigate.</p>
+<section class="card search-results">
+{% for label,count,link in alerts %}<a href="{{ link }}"><strong>{{ label }}</strong><span>{{ count }}</span><b>Open →</b></a>
+{% else %}<p>No outstanding alerts.</p>{% endfor %}
+</section>
+{% else %}
+<p>{{ lab.name }} · Physical quantities by lot, including expired stock.</p>
+<form class="filter-bar"><input class="input" name="q" value="{{ term }}" placeholder="Product, code or lot" aria-label="Product or lot"><button class="btn btn-primary">Search</button></form>
+{% for lot in lots %}
+<article class="card card-pad ops-panel">
+<h2>{{ lot.catalog_item.name }} · {{ lot.qty_on_hand|quantity }} {{ lot.catalog_item.unit }}</h2>
+<p>{{ lot.catalog_item.sku }} · Lot {{ lot.lot_number }} · {{ lot.location.name }} · {{ lot.status }} · Expiry {{ lot.expiry_date or 'unknown' }}</p>
+{% if current_user.role == 'technician' and lot.status == 'ACTIVE' and (not lot.expiry_date or lot.expiry_date>today) %}
+<form class="ops-row" method="post" action="{{ url_for('ops.consume', key=lot.id) }}"><input type="hidden" name="csrf_token" value="{{ csrf_token() }}"><input type="hidden" name="submission_token" value="{{ submission_token() }}">
+<label>Quantity used<input class="item-control" name="quantity" type="number" step="any" min="0.000001" max="{{ lot.qty_on_hand }}" required></label>
+<label>Reference<input class="item-control" name="note" maxlength="120" required></label>
+<button class="btn btn-primary">Record use</button></form>
+{% endif %}
+</article>{% else %}<section class="card card-pad">No matching stock lots for this laboratory.</section>{% endfor %}
+{% endif %}
+{% endblock %}

@@ -6,6 +6,7 @@ __pycache__/
 *.sqlite3
 Inventory_Valuation.xlsx
 Biomedical_Inventory.xlsx
+Diagnostic_Review.xlsx
 instance/
 .vscode/
 .DS_Store

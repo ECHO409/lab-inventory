@@ -1,0 +1,24 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>Request {{ status }} · MSU NPRDC</title>
+  <link rel="stylesheet" href="{{ css }}">
+</head>
+<body class="recovery">
+  <main>
+    <strong>MSU NPRDC &nbsp; / &nbsp; {{ status }}</strong>
+    {% set title, message = {
+      403: ('Access restricted', 'Choose a workspace assigned to your account.'),
+      404: ('Page unavailable', 'The link may be outdated or the record may belong to another laboratory.'),
+      413: ('Upload too large', 'Choose a smaller file or split the workbook into separate uploads.'),
+      503: ('Database temporarily unavailable', 'Wait a moment and reopen the workspace. Check recent activity before repeating a stock movement.'),
+      500: ('We could not complete this request', 'Check the record before submitting again. If this continues, tell your administrator which page you were using.')
+    }[status] %}
+    <h1>{{ title }}</h1>
+    <p>{{ message }}</p>
+    <a href="{{ home }}">Return to workspace &rarr;</a>
+  </main>
+</body>
+</html>

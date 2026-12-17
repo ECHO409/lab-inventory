@@ -1,0 +1,99 @@
+/* Shared screen styles. Printed reports keep their dedicated layout. */
+@media screen {
+  :root {
+    --bg:#f2f6f8;
+    --ink:#113143;
+    --ink-2:#314e60;
+    --muted:#556d7a;
+    --sidebar:#0d2838;
+    --sidebar-fg:#d4e5ed;
+    --sidebar-fg-2:#9cbac7;
+    --border:#dbe5ea;
+    --border-2:#b9cdd7;
+    --accent:#086e66;
+    --radius:14px;
+    --radius-sm:8px;
+    --panel-shadow:0 3px 10px #123b4f08,0 1px 2px #123b4f06;
+  }
+  .app .sidebar { background:linear-gradient(165deg,#133948,#0c2333 68%); scrollbar-width:thin; scrollbar-color:#426478 transparent }
+  .sidebar .brand { padding:0 18px 17px; margin-bottom:10px; border-bottom:1px solid #ffffff21 }
+  .sidebar .brand-text small { display:block; margin-top:2px; font-size:12px; font-weight:500; color:#99dacc }
+  .sidebar .nav-section { font-size:10px; letter-spacing:.14em; color:#a3bdcb }
+  .sidebar .nav-item { margin:1px 10px; padding:9px 11px; border:0; border-radius:8px; gap:12px; min-height:38px; flex-shrink:0 }
+  .sidebar .nav-item .stock-nav-icon { color:#9cbfca; width:18px; height:18px }
+  .sidebar .nav-item:hover { background:#ffffff12 }
+  .sidebar .nav-item.active { background:#1a5058; color:white; box-shadow:inset 3px 0 #64debb; font-weight:650 }
+  .sidebar .nav-item.active svg { color:#83ebcd }
+  .sidebar-footer { line-height:1.6; overflow-wrap:anywhere; background:#061c292e }
+  .main,#workspace,.content { min-width:0 }
+  #workspace { outline:none }
+  .app .main { background:var(--bg) }
+  .app .topbar { flex-shrink:0; background:white; border-bottom:1px solid var(--border); box-shadow:0 2px 8px #173d5005 }
+  .app .breadcrumb { min-width:0; overflow:hidden }
+  .topbar-search form { position:relative }
+  .topbar-search form button { display:grid; place-items:center; position:absolute; inset:0 auto 0 0; width:38px; background:transparent; color:#47707d; border:0; cursor:pointer }
+  .topbar-search form input { padding-left:38px; min-height:38px; border-radius:10px; background:#f3f7f9 }
+  .topbar-lab-switch select { border-radius:9px; color:var(--ink); min-height:38px }
+  .skip-link { position:fixed; top:-100px; left:12px; z-index:5000; background:white; color:#104e54; padding:12px 18px }
+  .skip-link:focus { top:8px }
+  :is(a,button,select,input,textarea,summary):focus-visible { outline:3px solid #199c95; outline-offset:3px }
+  .page-header { gap:16px; flex-wrap:wrap; align-items:center }
+  .page-header .page-title,.dx .page-title { font-size:clamp(24px,2.2vw,32px); letter-spacing:-.035em; line-height:1.2; color:var(--ink); overflow-wrap:anywhere }
+  .page-header .page-sub { font-size:14px; margin-top:6px; color:var(--muted) }
+  #workspace :is(.card,.stock-panel,.kpi,.store-metric,.stock-kpi),.lab-card {
+    border-radius:var(--radius); box-shadow:var(--panel-shadow); min-width:0;
+  }
+  .card h2 { font-size:18px; letter-spacing:-.02em; color:var(--ink) }
+  .app :is(.btn,.item-control,.input,.select) { border-radius:9px }
+  .app .btn-primary,.login-card .login-submit { background:#086e66; color:white; border-color:#086e66; box-shadow:0 2px 4px #003d3814 }
+  .app .btn-primary:hover,.login-card .login-submit:hover { background:#075851 }
+  .filter-bar { padding:14px; border:1px solid var(--border); background:white; border-radius:12px; gap:10px; flex-wrap:wrap }
+  .filter-bar>* { min-width:0; max-width:100% }
+  .table-wrap,.stock-table-wrap { overflow-x:auto; max-width:100%; scrollbar-width:thin }
+  #workspace :is(table.data,.stock-table) th { background:#eaf1f5; color:#385565; letter-spacing:.035em; font-size:12px }
+  #workspace :is(table.data,.stock-table) tbody tr:hover { background:#eefaf7 }
+  #workspace :is(table.data,.stock-table) td { border-color:#e3ebef; font-variant-numeric:tabular-nums }
+  .login-wrap,.lab-selection-body { background:radial-gradient(ellipse at 0 0,#d6eeeb,transparent 54%),#edf3f7 }
+  .login-card,.lab-selection-header { border:1px solid #d8e5e8; box-shadow:0 14px 44px #112f4210; border-radius:18px }
+  .lab-card:not(.lab-card-radiology):hover { box-shadow:0 10px 26px #123c4e14; border-color:#7fb7b6 }
+  .purchase-overview { display:grid; grid-template-columns:repeat(4,minmax(0,1fr)); gap:14px; margin:18px 0 }
+  .purchase-overview a { padding:18px; color:#335669; font-weight:600; background:white; border:1px solid var(--border); border-radius:14px; box-shadow:var(--panel-shadow) }
+  .purchase-overview strong { display:block; color:var(--accent); font-size:30px; margin-top:6px }
+  .purchase-overview a:last-child strong { color:#a43134 }
+  .purchase-overview a:is(:hover,[aria-current]) { background:#e8faf5; border-color:#2c8b81 }
+  #orders { scroll-margin:88px }
+  .purchasing-page .store-heading,.result-pages { display:flex; align-items:center; justify-content:space-between; flex-wrap:wrap; gap:10px; margin:14px 0 }
+  .purchasing-page td small,.search-results small { display:block; margin-top:5px; color:var(--muted) }
+  .purchasing-page td .stock-form-grid { min-width:240px; grid-template-columns:1fr; gap:6px }
+  .search-results>a { display:grid; grid-template-columns:2fr 1fr auto; align-items:center; gap:14px; padding:16px 20px; overflow-wrap:anywhere; border-bottom:1px solid var(--border) }
+  .search-results>a:hover { background:#eaf7f4 }
+  .search-results strong { color:var(--accent) }
+  .search-results p { margin:20px }
+  .recovery { margin:0; display:grid; place-items:center; min-height:100vh; background:var(--bg); font:16px/1.5 system-ui; color:var(--ink) }
+  .recovery main { max-width:460px; margin:18px; padding:32px; background:white; border-radius:18px; box-shadow:var(--panel-shadow) }
+  .recovery h1 { font-size:26px; line-height:1.25 }
+  .recovery strong,.recovery a { color:var(--accent); font-weight:650 }
+  @media (max-width:900px) {
+    .app .sidebar { position:fixed; height:100dvh }
+    .purchase-overview { grid-template-columns:repeat(2,minmax(0,1fr)); gap:10px }
+    .purchase-overview a { padding:12px }
+    .search-results>a { grid-template-columns:1fr auto }
+    .search-results>a span:first-child { grid-column:1/-1 }
+  }
+  @media (max-width:600px) {
+    .app .topbar { flex-wrap:wrap; gap:6px 10px }
+    .app .topbar .breadcrumb { display:none }
+    .app .topbar .topbar-spacer { display:none }
+    .app .topbar-lab-switch { flex:1; justify-content:flex-end }
+    .app .topbar-lab-switch select { max-width:min(65vw,230px); flex:1; font-size:14px }
+    .app .topbar-lab-switch + .topbar-search { flex:1 0 100% }
+    .app .topbar-search form input { width:100% }
+    .app .content { padding:16px 12px 32px }
+    .app .page-header { gap:10px; margin-bottom:16px }
+    .app :is(.btn,.input,.select,.item-control) { min-height:42px }
+    .app :is(.input,.select,.item-control) { font-size:16px; max-width:100% }
+    .filter-bar .input-search { flex:1 1 100%; width:100% }
+    .topbar-search form input { font-size:16px }
+    .card-pad { padding:16px }
+  }
+}

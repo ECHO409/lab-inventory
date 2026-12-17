@@ -69,7 +69,8 @@
             <progress max="{{ issue_count or 1 }}" value="{{ row.count }}" aria-label="{{ row.lab.name }} share"></progress>
         </a>
         {% else %}<p class="store-note">No active laboratories.</p>{% endfor %}
-        <a class="store-reorder" href="{{ url_for('stock_lacking') }}">Review lab requisitions ({{ stock_sidebar_lacking_count }}) &rarr;</a>
+        <a class="store-reorder" href="{{ url_for('ops.requests', stage='open') }}">Open lab requisitions &rarr;</a>
+        <a class="store-reorder" href="{{ url_for('stock_lacking') }}">Review stock gaps ({{ stock_sidebar_lacking_count }}) &rarr;</a>
     </section>
 </div>
 <section class="stock-panel">

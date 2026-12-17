@@ -3,7 +3,7 @@ import json
 from decimal import Decimal
 from io import BytesIO, StringIO
 import csv
-from flask import (Flask, render_template, redirect, url_for, flash,
+from flask import (Flask, g, render_template, redirect, url_for, flash,
                    request, abort, send_file, session)
 from flask_login import LoginManager, login_required, current_user, logout_user
 from flask_wtf.csrf import CSRFProtect
@@ -11,7 +11,9 @@ from flask_limiter import Limiter
 from flask_limiter.util import get_remote_address
 from werkzeug.utils import secure_filename
 from sqlalchemy.orm import selectinload, defer
-from sqlalchemy.exc import SQLAlchemyError
+from sqlalchemy.exc import SQLAlchemyError, OperationalError, InterfaceError, TimeoutError as PoolTimeout
+from zipfile import BadZipFile
+from xml.etree.ElementTree import ParseError
 from sqlalchemy import case, func, inspect as sqlalchemy_inspect, LargeBinary
 
 from config import Config
@@ -22,12 +24,30 @@ from forms import LoginForm, ItemForm, TransactionForm, UserForm
 from auth import auth_bp, role_required
 from services import import_workbook, export_native, export_sop
 from stock_services import (StockOperationError, change_lab_lot, issue_fefo,
-                            mark_expired_lots, record_receipt, stock_balance)
+                            mark_expired_lots, record_receipt)
 from procurement import buy, apply_receipt
+from operations import ops
+from models import Submission
+from sqlalchemy.exc import IntegrityError
+from uuid import uuid4
 
 login_manager = LoginManager()
 csrf = CSRFProtect()
 limiter = Limiter(key_func=get_remote_address)
+
+
+def lab_balance(catalog_id, lab_id):
+    """Share one aggregate across reports, dashboard cards and the navigation badge."""
+    if "lab_balances" not in g:
+        totals = (db.session.query(StockLot.catalog_item_id, StockLocation.lab_id,
+                                   func.sum(StockLot.qty_on_hand))
+                  .join(StockLocation, StockLocation.id == StockLot.location_id)
+                  .filter(StockLocation.lab_id.isnot(None), StockLot.status == "ACTIVE",
+                          StockLot.qty_on_hand > 0,
+                          db.or_(StockLot.expiry_date.is_(None), StockLot.expiry_date > date.today()))
+                  .group_by(StockLot.catalog_item_id, StockLocation.lab_id))
+        g.lab_balances = {(item, lab): float(qty) for item, lab, qty in totals}
+    return g.lab_balances.get((catalog_id, lab_id), 0.0)
 
 
 def create_app(config_overrides=None):
@@ -52,26 +72,81 @@ def create_app(config_overrides=None):
 
     @login_manager.user_loader
     def load_user(uid):
-        return User.query.get(int(uid))
+        return db.session.get(User, int(uid))
+
+    # Error pages must render even when user or navigation queries cannot run.
+    fallback = app.jinja_env.get_template("recovery.html")
+
+    @app.errorhandler(OperationalError)
+    @app.errorhandler(InterfaceError)
+    @app.errorhandler(PoolTimeout)
+    @app.errorhandler(500)
+    @app.errorhandler(413)
+    @app.errorhandler(404)
+    @app.errorhandler(403)
+    def recover(error):
+        status = getattr(error, "code", 500)
+        if isinstance(error, SQLAlchemyError):
+            status = 503
+            app.logger.exception("Database unavailable at %s", request.endpoint)
+        if status in (500, 503):
+            try:
+                db.session.rollback()
+            except SQLAlchemyError:
+                app.logger.exception("Failed to roll back database session")
+        if request.is_json or request.accept_mimetypes.best == "application/json":
+            return {"error": status}, status
+        return fallback.render(status=status, home=url_for("index"),
+                               css=url_for("static", filename="css/workspace.css")), status
 
     @app.after_request
     def add_security_headers(response):
         response.headers["X-Frame-Options"] = "SAMEORIGIN"
         response.headers["X-Content-Type-Options"] = "nosniff"
         response.headers["Referrer-Policy"] = "strict-origin-when-cross-origin"
-        response.headers["Permissions-Policy"] = "geolocation=(), microphone=(), camera=()"
+        response.headers["Permissions-Policy"] = "geolocation=(), microphone=(), camera=(self)"
         return response
 
     app.register_blueprint(auth_bp)
     app.register_blueprint(buy)
+    app.register_blueprint(ops)
+    app.jinja_env.globals["submission_token"] = lambda: str(uuid4())
+
+    @app.before_request
+    def deduplicate_submission():
+        if request.method != "POST" or not current_user.is_authenticated:
+            return
+        if request.blueprint not in ("ops", "buy") and request.endpoint not in {
+            "stock_receive", "stock_issue", "stock_lot_action", "item_transaction", "import_page"
+        }:
+            return
+        token = request.form.get("submission_token")
+        if not token:
+            if app.config["WTF_CSRF_ENABLED"]:
+                abort(409, "Refresh the form before submitting.")
+            return
+        if len(token) != 36:
+            abort(400)
+        try:
+            db.session.add(Submission(token=token, user_id=current_user.id))
+            db.session.flush()
+        except IntegrityError:
+            db.session.rollback()
+            abort(409, "Already submitted. Check the record before trying again.")
 
     @app.before_request
     def require_lab_selection():
+        if request.endpoint in {"health", "static"}:
+            return None
         if not current_user.is_authenticated:
             return None
 
         allowed = {"auth.login", "auth.logout", "health", "static"}
         if request.endpoint in allowed:
+            return None
+        if request.method == "POST" and request.endpoint in {"stock_receive", "stock_issue"} and current_user.role != "stock_staff":
+            abort(403)
+        if request.blueprint == "ops" and current_user.role in ("stock_staff", "procurement"):
             return None
 
         if current_user.role == "procurement":
@@ -112,17 +187,18 @@ def create_app(config_overrides=None):
     @app.context_processor
     def inject_globals():
         stock_sidebar_lacking_count = 0
-        if current_user.is_authenticated and current_user.role == "stock_staff":
+        if current_user.is_authenticated and (current_user.role == "stock_staff" or
+                (request.endpoint or "").startswith("stock_")):
             settings = (LabStockSetting.query.join(Lab, LabStockSetting.lab_id == Lab.id)
                         .join(StockCatalogItem, LabStockSetting.catalog_item_id == StockCatalogItem.id)
                         .filter(Lab.is_active.is_(True), StockCatalogItem.is_active.is_(True),
                                 LabStockSetting.min_stock_threshold > 0).all())
             stock_sidebar_lacking_count = sum(
                 1 for setting in settings
-                if stock_balance(setting.catalog_item_id, setting.lab_id) < setting.min_stock_threshold
+                if lab_balance(setting.catalog_item_id, setting.lab_id) < setting.min_stock_threshold
             )
         endpoint = request.endpoint or ""
-        stock_module = endpoint.startswith("stock_") or current_user.is_authenticated and current_user.role == "stock_staff"
+        stock_module = (endpoint.startswith("stock_") and endpoint != "stock_review") or current_user.is_authenticated and current_user.role == "stock_staff"
         return {"CATEGORIES": CATEGORIES, "LOCATIONS": LOCATIONS,
                 "stock_sidebar_lacking_count": stock_sidebar_lacking_count,
                 "stock_module": stock_module}
@@ -762,11 +838,14 @@ def log_audit(action, entity_type=None, entity_id=None, before=None, after=None)
 def register_routes(app):
 
     def accessible_labs():
-        if Lab.query.count() == 0:
-            bootstrap_labs(app)
-        if current_user.role in {"admin", "technician", "stock_staff"}:
-            return Lab.query.filter_by(is_active=True).order_by(Lab.sort_order, Lab.name).all()
-        return [lab for lab in current_user.labs if lab.is_active]
+        if "accessible_labs" not in g:
+            if db.session.query(Lab.id).first() is None:
+                bootstrap_labs(app)
+            if current_user.role in {"admin", "technician", "stock_staff"}:
+                g.accessible_labs = Lab.query.filter_by(is_active=True).order_by(Lab.sort_order, Lab.name).all()
+            else:
+                g.accessible_labs = [lab for lab in current_user.labs if lab.is_active]
+        return g.accessible_labs
 
     def get_current_lab():
         if current_user.role == "stock_staff":
@@ -825,6 +904,59 @@ def register_routes(app):
             abort(403)
         return render_template("staff_portal.html")
 
+    @app.get("/search")
+    @login_required
+    def inventory_search():
+        lab = get_current_lab()
+        q = request.args.get("q", "").strip()[:200]
+        query = Item.query.filter_by(lab_id=lab.id, is_archived=False)
+        if q:
+            linked = db.session.query(StockCatalogItem.legacy_item_id).filter(
+                db.or_(StockCatalogItem.barcode == q, StockCatalogItem.sku == q))
+            query = query.filter(db.or_(Item.id.in_(linked), *(field.icontains(q, autoescape=True)
+                    for field in (Item.name, Item.inventory_id, Item.lot_serial, Item.location))))
+        results = (query.options(defer(Item.sds_file_data), selectinload(Item.transactions))
+                   .order_by(Item.category, Item.name, Item.id)
+                   .paginate(per_page=30, error_out=False))
+        return render_template("search.html", results=results, q=q, lab=lab)
+
+    @app.get("/diagnostics")
+    @login_required
+    def diagnostics():
+        from diagnostic_review import review
+        lab = get_current_lab()
+        if lab.code != "diagnostic":
+            abort(403)
+        try:
+            rows, exceptions = review(app.root_path)
+        except (OSError, KeyError, ValueError, BadZipFile, ParseError):
+            app.logger.exception("Diagnostic workbook review unavailable")
+            flash("Check the diagnostic workbooks and their sheet headings.", "error")
+            return redirect(url_for("index"))
+        views = {
+            "stock": ("Stock lines", [r for r in rows if not r["asset"]]),
+            "slow": ("Slow moving", [r for r in rows if r["slow"]]),
+            "equipment": ("Equipment", [r for r in rows if r["asset"]]),
+            "review": ("Check data", [r for r in rows if r["flags"]]),
+        }
+        view = request.args.get("view", "stock")
+        if view not in views:
+            abort(404)
+        records = views[view][1]
+        groups = sorted({r["group"] for r in records})
+        states = sorted({r["state"] for r in records})
+        q = request.args.get("q", "").strip()
+        group = request.args.get("group", "")
+        state = request.args.get("state", "")
+        results = [r for r in records if (not group or group == r["group"])
+                   and (not state or state == r["state"])
+                   and q.casefold() in " ".join(str(v) for v in r.values()).casefold()]
+        links = {(code, name): key for code, name, key in db.session.query(
+            Item.inventory_id, Item.name, Item.id).filter_by(lab_id=lab.id)}
+        return render_template("diagnostics.html", views=views, view=view, rows=results,
+                               links=links, exceptions=exceptions, groups=groups, states=states,
+                               q=q, group=group, state=state)
+
     def sync_archive_status(item):
         db.session.flush()
         db.session.expire(item, ["transactions"])
@@ -848,7 +980,7 @@ def register_routes(app):
             if lab_id:
                 settings_query = settings_query.filter(LabStockSetting.lab_id == lab_id)
             for setting in settings_query.order_by(Lab.name, StockCatalogItem.name).all():
-                current = stock_balance(setting.catalog_item_id, setting.lab_id)
+                current = lab_balance(setting.catalog_item_id, setting.lab_id)
                 if current < setting.min_stock_threshold:
                     rows.append([setting.lab.name, setting.catalog_item.sku, setting.catalog_item.name,
                                  current, setting.catalog_item.unit, setting.min_stock_threshold,
@@ -909,7 +1041,7 @@ def register_routes(app):
                 StockCatalogItem.name.ilike(f"%{term}%"), StockCatalogItem.sku.ilike(f"%{term}%")))
         records = []
         for setting in settings_query.order_by(Lab.name, StockCatalogItem.name).all():
-            quantity = stock_balance(setting.catalog_item_id, setting.lab_id)
+            quantity = lab_balance(setting.catalog_item_id, setting.lab_id)
             if quantity >= setting.min_stock_threshold:
                 continue
             lots = (StockLot.query.join(StockLocation)
@@ -1030,7 +1162,7 @@ def register_routes(app):
                         .filter(LabStockSetting.lab_id == lab.id, StockCatalogItem.is_active.is_(True)).all())
             low = out = 0
             for setting in settings:
-                balance = stock_balance(setting.catalog_item_id, lab.id)
+                balance = lab_balance(setting.catalog_item_id, lab.id)
                 if balance <= 0:
                     out += 1
                 elif setting.min_stock_threshold > 0 and balance < setting.min_stock_threshold:
@@ -1298,6 +1430,7 @@ def register_routes(app):
             term = request.args.get("q", "").strip()
             if term:
                 lots_query = lots_query.filter(db.or_(
+                    StockLot.lot_number == term, StockCatalogItem.barcode == term,
                     StockCatalogItem.name.ilike(f"%{term}%"), StockCatalogItem.sku.ilike(f"%{term}%")))
             return render_template("stock_operations.html", labs=labs, lots=lots_query.order_by(
                 StockCatalogItem.name, StockLot.expiry_date, StockLot.id).all(), selected_lab=lab_id,
@@ -1307,6 +1440,7 @@ def register_routes(app):
         catalog_query = StockCatalogItem.query.filter_by(is_active=True)
         if term:
             catalog_query = catalog_query.filter(db.or_(StockCatalogItem.name.ilike(f"%{term}%"),
+                                                         StockCatalogItem.barcode == term,
                                                          StockCatalogItem.sku.ilike(f"%{term}%")))
         catalogs = catalog_query.order_by(StockCatalogItem.name).limit(1000).all()
         settings_by_item = {}
@@ -1375,7 +1509,10 @@ def register_routes(app):
         catalog = StockCatalogItem.query.filter_by(is_active=True).order_by(StockCatalogItem.name).all()
         locations = StockLocation.query.filter_by(lab_id=None, is_active=True).order_by(StockLocation.name).all()
         incoming_orders = PurchaseOrder.query.filter(PurchaseOrder.status.in_(("Ordered", "Partial"))).all()
+        selected_order = next((o for o in incoming_orders if o.id == request.values.get("purchase_order_id", type=int)), None)
         selected_item_id = request.values.get("catalog_item_id", type=int)
+        if selected_order and request.method == "GET":
+            selected_item_id = selected_order.item_id
         if selected_item_id not in {item.id for item in catalog}:
             selected_item_id = None
         new_item_mode = False
@@ -1465,7 +1602,7 @@ def register_routes(app):
         return render_template("stock_receive.html", catalog=catalog, locations=locations,
                                selected_item_id=selected_item_id, new_item_mode=new_item_mode,
                                new_item_values=new_item_values, categories=CATEGORIES,
-                               incoming_orders=incoming_orders)
+                               incoming_orders=incoming_orders, selected_order=selected_order)
 
     @app.route("/api/stock/product-draft", methods=["POST"])
     @role_required("admin", "stock_staff")
@@ -1614,6 +1751,7 @@ def register_routes(app):
         from stock_services import active_lots_query
         catalog = StockCatalogItem.query.filter_by(id=catalog_item_id, is_active=True).first_or_404()
         lots = (active_lots_query(catalog.id, None)
+                .filter(StockLocation.lab_id.is_(None), StockLocation.is_active.is_(True))
                 .order_by(case((StockLot.expiry_date.is_(None), 1), else_=0),
                           StockLot.expiry_date.asc(), StockLot.received_at.asc(), StockLot.id.asc()).all())
         return {
@@ -2028,6 +2166,9 @@ def register_routes(app):
                 return render_template("item_form.html", form=form,
                                        category=item.category, item=item)
             previous_qty = item.current_qty
+            if item.lot_balance is not None and (target_qty != previous_qty or form.unit.data != item.unit):
+                flash("This item is managed by stock lots. Use the stock ledger for corrections.", "warning")
+                return redirect(url_for("item_detail", item_id=item.id))
             previous_unit = item.unit
             before = item_snapshot(item)
             item.inventory_id = (form.inventory_id.data or "").strip() or item.inventory_id
@@ -2108,6 +2249,9 @@ def register_routes(app):
     @role_required("admin", "technician")
     def item_transaction(item_id):
         item = Item.query.filter_by(id=item_id, lab_id=get_current_lab().id).with_for_update().first_or_404()
+        if item.lot_balance is not None:
+            flash("Record movements against the linked stock lot.", "warning")
+            return redirect(url_for("ops.balances"))
         form = TransactionForm()
 
         if not form.validate_on_submit():
@@ -2236,6 +2380,9 @@ def register_routes(app):
     @role_required("admin")
     def item_delete(item_id):
         item = Item.query.filter_by(id=item_id, lab_id=get_current_lab().id).first_or_404()
+        if item.lot_balance is not None or item.service_events:
+            flash("Linked stock or service history must be retained.", "warning")
+            return redirect(url_for("item_detail", item_id=item.id))
         item_ref = item.inventory_id
         before = item_snapshot(item)
         log_audit("DELETE", "Item", item.id, before=before)
@@ -2323,9 +2470,12 @@ def register_routes(app):
                 log_audit("IMPORT", "Item", None)
                 db.session.commit()
                 return render_template("import.html", summary=summary)
-            except Exception as e:
+            except SQLAlchemyError:
+                raise
+            except Exception:
                 db.session.rollback()
-                flash(f"Import failed: {e}", "error")
+                app.logger.exception("Workbook import failed")
+                flash("Import failed. Check the file type, sheet headings and values before retrying.", "error")
                 return redirect(url_for("import_page"))
 
         return render_template("import.html", summary=None)

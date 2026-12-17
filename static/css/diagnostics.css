@@ -1,0 +1,56 @@
+.dx-launch {
+  display:grid;
+  grid-template-columns:repeat(auto-fit,minmax(min(100%,195px),1fr));
+  gap:12px;
+  margin:18px 0;
+}
+.dx-launch a {
+  display:flex;
+  align-items:center;
+  gap:10px;
+  padding:16px;
+  border:1px solid #cfdfe5;
+  border-radius:12px;
+  background:white;
+  color:#183951;
+  font-size:14px;
+  font-weight:600;
+  text-decoration:none;
+}
+.dx-launch strong { margin-left:auto; font-size:21px; font-variant-numeric:tabular-nums }
+.dx-launch a:hover { background:#edf9f8; border-color:#147974 }
+.dx-launch a[aria-current] { background:#10485a; color:white; border-color:#10485a }
+.dx-icon { width:24px; height:24px; flex:none; color:#087670 }
+[aria-current] .dx-icon { color:#88e6d3 }
+.dx { color:#183951; font-size:14px; min-width:0 }
+.dx p,.dx small { color:#526878; line-height:1.5 }
+.dx aside { background:#fff6e1; padding:14px 18px; border-left:4px solid #c78516; line-height:1.7 }
+.dx form { display:flex; align-items:center; flex-wrap:wrap; gap:10px; margin:18px 0 }
+.dx form .input { flex:2 1 260px }
+.dx form .select { flex:1 1 160px }
+.dx form :is(.select,.input) { width:auto; min-width:0; max-width:100% }
+.dx-scroll { overflow:auto; max-height:65vh; border:1px solid #d5e1e6; border-radius:12px; background:white }
+.dx table { width:100%; min-width:790px; border-collapse:separate; border-spacing:0; text-align:left }
+.dx :is(td,th) { padding:14px 16px; vertical-align:top; border-bottom:1px solid #e3ebef; white-space:normal; line-height:1.45; font-size:13px }
+.dx th { position:sticky; top:0; background:#eaf2f5; color:#35566a; z-index:1; text-align:left }
+.dx td:first-child { width:32%; overflow-wrap:anywhere }
+.dx td:last-child { width:23%; overflow-wrap:anywhere }
+.dx td:nth-child(3) { font-variant-numeric:tabular-nums; overflow-wrap:anywhere }
+.dx tbody tr:hover { background:#f5fbfb }
+.dx small { display:block; font-size:12px; margin-top:5px }
+.dx summary,.dx td a,.dx form a { cursor:pointer; color:#086b71; font-weight:600 }
+.dx [data-state] { display:inline-block; white-space:nowrap; padding:3px 8px; border-radius:6px; font-weight:600; font-size:12px; background:#eaf0f4 }
+.dx [data-state=Current] { background:#def6ec; color:#136447 }
+.dx [data-state=Expired],.dx [data-state=Overdue] { background:#ffebea; color:#982828 }
+.dx [data-state="Due soon"] { background:#fff1cf; color:#805000 }
+@media(max-width:600px) {
+  .dx-launch { grid-template-columns:1fr 1fr; gap:8px }
+  .dx-launch a { padding:10px; font-size:12px; flex-wrap:wrap; gap:6px }
+  .dx-launch strong { font-size:16px }
+  .dx-icon { width:18px; height:18px }
+  .dx table,.dx tbody,.dx tr,.dx td { display:block; min-width:0 }
+  .dx thead { position:absolute; clip-path:inset(50%); width:1px; overflow:hidden }
+  .dx tr { padding:12px; border-bottom:2px solid #dae8ec }
+  .dx tr td:nth-child(n) { width:100%; padding:5px; border:0 }
+  .dx td:nth-child(3)::before { content:"Qty / serial · "; color:#526878 }
+}

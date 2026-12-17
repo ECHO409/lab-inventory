@@ -1,0 +1,30 @@
+{% extends "base.html" %}
+{% block title %}Inventory search · {{ lab.name }}{% endblock %}
+{% block breadcrumb %} / Search{% endblock %}
+{% block content %}
+<div class="page-header"><div>
+    <h1 class="page-title">Inventory search</h1>
+    <div class="page-sub">{{ lab.name }} · {{ results.total }} active records across all sections</div>
+</div></div>
+<form method="get" class="filter-bar">
+    <input type="search" class="input input-search" name="q" value="{{ q }}" maxlength="200"
+           placeholder="Name, ID, lot, serial or location" aria-label="Search all sections">
+    <button class="btn btn-primary">Search</button>
+</form>
+<section class="card search-results">
+{% for item in results.items %}
+    <a href="{{ url_for('item_detail', item_id=item.id) }}">
+        <span><strong>{{ item.name }}</strong><small>{{ item.inventory_id }} · {{ item.category }}{% if item.lot_serial %} · {{ item.lot_serial }}{% endif %}</small></span>
+        <span>{{ item.location or 'Location pending' }}</span>
+        <b>{{ item.current_qty|quantity }} {{ item.unit }} &rarr;</b>
+    </a>
+{% else %}
+    <p>No active items found. Try a shorter name or check <a class="link" href="{{ url_for('archived') }}">archived items</a>.</p>
+{% endfor %}
+</section>
+<nav class="result-pages" aria-label="Search pages">
+    {% if results.has_prev %}<a class="btn btn-secondary" href="{{ url_for('inventory_search', q=q, page=results.prev_num) }}">Previous</a>{% endif %}
+    {% if results.pages %}Page {{ results.page }} of {{ results.pages }}{% endif %}
+    {% if results.has_next %}<a class="btn btn-secondary" href="{{ url_for('inventory_search', q=q, page=results.next_num) }}">Next</a>{% endif %}
+</nav>
+{% endblock %}

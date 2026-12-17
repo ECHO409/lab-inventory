@@ -61,12 +61,21 @@
 </div>
 
 <!-- Table -->
+{% if items and current_user.role in ('admin','technician') %}
+<form method="post" action="{{ url_for('ops.bulk') }}" class="ops-row" id="bulk">
+  <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+  <input type="hidden" name="submission_token" value="{{ submission_token() }}">
+  <label>Selected records<select name="action" class="item-control"><option value="export">Download CSV</option>{% if current_user.role == 'admin' %}<option value="assign">Assign responsible officer</option>{% endif %}</select></label>
+  {% if current_user.role == 'admin' %}<label>Officer for assignment<input class="item-control" name="name" maxlength="120"></label>{% endif %}
+  <button class="btn btn-secondary">Apply to selection</button>
+</form>
+{% endif %}
 <div class="table-wrap">
     {% if items %}
     <table class="data">
         <thead>
             <tr>
-                <th style="width:120px;">ID</th>
+                <th style="width:120px;">{% if current_user.role in ('admin','technician') %}<input type="checkbox" id="select-page" aria-label="Select page">{% endif %} ID</th>
                 <th>Item</th>
                 <th style="width:180px;">Area</th>
                 <th class="num" style="width:90px;">Qty</th>
@@ -80,7 +89,7 @@
         <tbody>
             {% for it in items %}
             <tr>
-                <td class="mono" style="color:var(--muted);font-size:12px;">{{ it.inventory_id }}</td>
+                <td class="mono" style="color:var(--muted);font-size:12px;">{% if current_user.role in ('admin','technician') %}<input type="checkbox" form="bulk" name="item" value="{{ it.id }}" aria-label="Select {{ it.inventory_id }}">{% endif %} {{ it.inventory_id }}</td>
                 <td>
                     <a href="{{ url_for('item_detail', item_id=it.id) }}" class="link">
                         {{ it.name }}

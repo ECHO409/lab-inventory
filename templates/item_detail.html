@@ -3,6 +3,23 @@
 {% block title %}{{ item.name }} — Lab Inventory{% endblock %}
 
 {% block content %}
+{% if item.category == 'Equipment' %}
+<details class="card card-pad ops-panel">
+    <summary>Equipment service history · {{ item.service_events|length }} entries</summary>
+    <p>Asset {{ item.inventory_id }} · Serial {{ item.lot_serial or 'Unknown' }} · Responsible officer {{ item.responsible or 'Unassigned' }} · Next service {{ item.service_due or 'Unscheduled' }}</p>
+    {% if current_user.role in ('admin','technician') %}
+    <form method="post" action="{{ url_for('ops.equipment',key=item.id) }}" class="ops-row">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+        <input type="hidden" name="submission_token" value="{{ submission_token() }}">
+        <label>Event<select class="item-control" name="kind">{% for kind in ['Maintenance','Breakdown','Calibration','Returned to service'] %}<option>{{ kind }}</option>{% endfor %}</select></label>
+        <label>Notes<input name="note" class="item-control" maxlength="300" required></label>
+        <label>Next service<input name="due" class="item-control" type="date"></label>
+        <button class="btn btn-primary">Add event</button>
+    </form>
+    {% endif %}
+    {% for e in item.service_events %}<p>{{ e.created_at.date() }} · {{ e.user.username }} · <strong>{{ e.kind }}</strong> · {{ e.note }}</p>{% endfor %}
+</details>
+{% endif %}
 <div class="item-detail-header">
     <div>
         <a href="{{ url_for('stock_inventory', lab_id=item.lab_id) if current_user.role == 'stock_staff' else url_for('section', category=item.category) }}" class="item-back-link">
@@ -20,7 +37,7 @@
 
         {% if current_user.role == 'admin' %}
         <form method="post" action="{{ url_for('item_delete', item_id=item.id) }}"
-            onsubmit="return confirm('Permanently delete this item from the system?');">
+            onsubmit="return confirm('Permanently delete this item from the system?');"><input type="hidden" name="submission_token" value="{{ submission_token() }}">
             <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
             <button type="submit" class="btn btn-danger">Delete Permanently</button>
         </form>
@@ -28,13 +45,13 @@
 
         {% if item.is_archived %}
         {% if item.current_qty > 0 %}
-        <form method="post" action="{{ url_for('item_restore', item_id=item.id) }}">
+        <form method="post" action="{{ url_for('item_restore', item_id=item.id) }}"><input type="hidden" name="submission_token" value="{{ submission_token() }}">
             <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
             <button type="submit" class="btn btn-secondary">Restore</button>
         </form>
         {% endif %}
         {% else %}
-        <form method="post" action="{{ url_for('item_archive', item_id=item.id) }}">
+        <form method="post" action="{{ url_for('item_archive', item_id=item.id) }}"><input type="hidden" name="submission_token" value="{{ submission_token() }}">
             <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
             <button type="submit" class="btn btn-secondary">Archive</button>
         </form>
@@ -101,13 +118,15 @@
         {% endif %}
 
         <!-- Quick Actions (Admin/Tech only) -->
-        {% if current_user.role in ('admin', 'technician', 'stock_staff') %}
+        {% if item.lot_balance is not none %}
+        <div class="item-panel">Physical quantities come from the stock ledger. <a class="link" href="{{ url_for('ops.balances') }}">Open lab stock</a></div>
+        {% elif current_user.role in ('admin', 'technician', 'stock_staff') %}
         <div class="item-quick-actions">
 
             {% if current_user.role == 'stock_staff' %}
             <div class="item-panel" id="receive-stock">
                 <h3 class="item-panel-title">Receive Stock</h3>
-                <form method="POST" action="{{ url_for('item_transaction', item_id=item.id) }}" class="item-action-form">
+                <form method="POST" action="{{ url_for('item_transaction', item_id=item.id) }}" class="item-action-form"><input type="hidden" name="submission_token" value="{{ submission_token() }}">
                     <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
                     <input type="hidden" name="trans_date" value="{{ today }}">
                     <input type="hidden" name="trans_type" value="RECEIVE">
@@ -120,7 +139,7 @@
             </div>
             <div class="item-panel" id="issue-stock">
                 <h3 class="item-panel-title">Issue Stock</h3>
-                <form method="POST" action="{{ url_for('item_transaction', item_id=item.id) }}" class="item-action-form">
+                <form method="POST" action="{{ url_for('item_transaction', item_id=item.id) }}" class="item-action-form"><input type="hidden" name="submission_token" value="{{ submission_token() }}">
                     <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
                     <input type="hidden" name="trans_date" value="{{ today }}">
                     <input type="hidden" name="trans_type" value="ISSUE / USE">
@@ -138,7 +157,7 @@
                 <p class="item-panel-help">Use this to quickly add or remove stock. It will be logged as an
                     adjustment.</p>
                 <form method="POST" action="{{ url_for('item_transaction', item_id=item.id) }}"
-                    class="item-action-form">
+                    class="item-action-form"><input type="hidden" name="submission_token" value="{{ submission_token() }}">
                     <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
                     <input type="hidden" name="trans_date" value="{{ today }}">
                     <input type="hidden" name="unit" value="{{ item.unit }}">
@@ -163,7 +182,7 @@
             <!-- Move Item -->
             <div class="item-panel">
                 <h3 class="item-panel-title">Move Item</h3>
-                <form method="POST" action="{{ url_for('item_relocate', item_id=item.id) }}" class="item-action-form">
+                <form method="POST" action="{{ url_for('item_relocate', item_id=item.id) }}" class="item-action-form"><input type="hidden" name="submission_token" value="{{ submission_token() }}">
                     <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
                     <div>
                         <label for="move-area">Area</label>

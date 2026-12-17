@@ -252,8 +252,33 @@ class SecurityAndBrandingTests(unittest.TestCase):
                 self.assertEqual(Item.query.filter_by(name="Diagnostic Analyzer", lab_id=research_id).count(), 0)
                 item_id = imported.id
             self.assertEqual(client.get(f"/item/{item_id}").status_code, 200)
+            self.assertIn(b"Diagnostic Analyzer", client.get("/search?q=analyzer").data)
             client.post(f"/lab/{research_id}/select")
+            self.assertNotIn(b"Diagnostic Analyzer", client.get("/search?q=analyzer").data)
             self.assertEqual(client.get(f"/item/{item_id}").status_code, 404)
+
+    @unittest.skipUnless(all(Path(f).exists() for f in ("Inventory_Valuation.xlsx", "Biomedical_Inventory.xlsx")),
+                         "Local diagnostic workbooks unavailable")
+    def test_diagnostic_source_review(self):
+        from diagnostic_import import import_diagnostic_workbooks
+        with self.app.test_client() as client:
+            self._login_admin(client)
+            self.assertEqual(client.get("/diagnostics").status_code, 403)
+            with self.app.app_context():
+                lab_id = Lab.query.filter_by(code="diagnostic").one().id
+                result = import_diagnostic_workbooks("Inventory_Valuation.xlsx", "Biomedical_Inventory.xlsx")
+                self.assertEqual(result["total_added"], 331)
+                microscope = Item.query.filter_by(lab_id=lab_id, inventory_id="GSBTE-000112").one()
+                self.assertEqual(microscope.condition_status, "Unconfirmed")
+                self.assertEqual(microscope.lot_serial, "20220310006")
+                link = f"/item/{microscope.id}"
+            client.post(f"/lab/{lab_id}/select")
+            self.assertIn(b"Biomedical assets", client.get("/").data)
+            self.assertIn(b"270 of 270", client.get("/diagnostics").data)
+            self.assertIn(b"130 of 130", client.get("/diagnostics?view=slow").data)
+            self.assertIn(b"4 of 61", client.get("/diagnostics?view=equipment&group=Breakdown").data)
+            self.assertIn(link.encode(), client.get("/diagnostics?view=equipment&q=20220310006").data)
+            self.assertIn(b"Invalid date: 16/05/205", client.get("/diagnostics?view=review").data)
 
     def test_diagnostic_workbook_import_is_lab_scoped_and_repeat_safe(self):
         from diagnostic_import import import_diagnostic_workbooks
@@ -332,6 +357,33 @@ class SecurityAndBrandingTests(unittest.TestCase):
             self.assertIn("Overdue equipment", service.get_data(as_text=True))
             archive = client.get("/archived")
             self.assertIn("Archived supply", archive.get_data(as_text=True))
+
+    def test_import_rolls_back_when_audit_cannot_be_saved(self):
+        from unittest.mock import patch
+        from sqlalchemy.exc import OperationalError
+        with self.app.test_client() as client:
+            self._login_admin(client)
+            buffer = BytesIO()
+            pd.DataFrame([{"Item Description": "Interrupted import", "Quantity": 2,
+                           "Category": "Equipment", "Unit": "each"}]).to_excel(buffer, index=False)
+            buffer.seek(0)
+            with patch("app.log_audit", side_effect=OperationalError("test", {}, Exception("offline"))), \
+                    self.assertLogs(self.app.logger, level="ERROR"):
+                response = client.post("/import", data={"file": (buffer, "test.xlsx")})
+            self.assertEqual(response.status_code, 503)
+            self.assertIn(b"Database temporarily unavailable", response.data)
+            with self.app.app_context():
+                self.assertEqual(Item.query.filter_by(name="Interrupted import").count(), 0)
+            self.assertEqual(client.get("/health").status_code, 200)
+
+    def test_workspace_recovery_pages(self):
+        with self.app.test_client() as client:
+            self._login_admin(client)
+            self.assertEqual(client.get("/item/999999").status_code, 404)
+            self.app.config["MAX_CONTENT_LENGTH"] = 100
+            response = client.post("/import", data={"file": (BytesIO(b"x"*200), "large.xlsx")})
+            self.assertEqual(response.status_code, 413)
+            self.assertIn(b"Upload too large", response.data)
 
     def test_login_page_has_no_decorative_icons(self):
         with self.app.test_client() as client:

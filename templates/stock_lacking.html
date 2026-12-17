@@ -40,7 +40,7 @@
                 {% if row.is_expired %}<span class="stock-badge stock-badge-danger">⚠ Expired</span>{% elif row.is_expiring %}<span class="stock-badge stock-badge-warn">Near Expiry</span>{% endif %}</td>
             <td>{% if row.expiry %}{{ row.expiry.strftime('%d %b %Y') }}{% if row.days_to_expiry is not none and row.days_to_expiry >= 0 %} ({{ row.days_to_expiry }}d){% endif %}{% else %}—{% endif %}</td>
             <td>+{{ row.suggested|quantity }} {{ row.item.unit }}</td>
-            <td><a class="stock-report-link" href="{{ url_for('stock_issue', catalog_item_id=row.item.id, destination_lab_id=row.lab.id, quantity=row.suggested) }}">Restock / Request</a></td>
+            <td><a class="stock-report-link" href="{{ url_for('stock_issue', catalog_item_id=row.item.id, destination_lab_id=row.lab.id, quantity=row.suggested) }}">Issue stock</a></td>
         </tr>{% else %}<tr><td colspan="10">No lacking items match these filters.</td></tr>{% endfor %}</tbody>
     </table></div>
 </section>

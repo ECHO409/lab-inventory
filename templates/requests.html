@@ -1,0 +1,45 @@
+{% extends "base.html" %}
+{% block title %}Requisitions · MSU NPRDC{% endblock %}
+{% block content %}
+{% set role = current_user.role %}
+<div class="page-header"><div><h1 class="page-title">Requisitions</h1><div class="page-sub">Technician → Stores → Procurement · Stores issues stock and the technician confirms receipt.</div></div>
+<a class="btn btn-secondary" href="{{ url_for('ops.requests', stage='' if request.args.get('stage') else 'open') }}">{{ 'Show all' if request.args.get('stage') else 'Open only' }}</a></div>
+{% if role == 'technician' %}
+<form class="filter-bar" method="post" action="{{ url_for('ops.submit') }}"><input type="hidden" name="csrf_token" value="{{ csrf_token() }}"><input type="hidden" name="submission_token" value="{{ submission_token() }}">
+<label>Product<select class="item-control" name="item_id" required><option value="">Choose stock</option>{% for item in catalog %}<option value="{{ item.id }}">{{ item.sku }} · {{ item.name }} ({{ item.unit }})</option>{% endfor %}</select></label>
+<label>Quantity<input class="item-control" name="quantity" type="number" step="any" min="0.000001" required></label>
+<label>Reason<input class="item-control" name="note" maxlength="300" required></label>
+<button class="btn btn-primary">Send to Stores</button>
+{% if not catalog %}<p>No products yet. Stores needs a catalog item before you can request stock.</p>{% endif %}
+</form>
+{% endif %}
+{% for r in page.items %}
+<article class="card card-pad ops-panel">
+<div class="page-header"><div><small>REQ-{{ r.id }} · {{ r.lab.name }} · {{ r.requester.full_name or r.requester.username }}</small>
+<h2>{{ r.item.name }} · {{ r.item.sku }}</h2></div><strong>{{ r.stage }}{% if r.order_id %} · PO-{{ r.order_id }}{% endif %}</strong></div>
+<p>Requested <b>{{ r.quantity|quantity }} {{ r.item.unit }}</b> · Issued {{ r.sent|quantity }} · Received {{ r.confirmed|quantity }} · Outstanding {{ r.remaining|quantity }}</p>
+{% if role == 'stock_staff' and r.stage == 'Stores' %}
+<form method="post" action="{{ url_for('ops.move', key=r.id) }}" class="ops-row"><input type="hidden" name="csrf_token" value="{{ csrf_token() }}"><input type="hidden" name="submission_token" value="{{ submission_token() }}">
+<input type="hidden" name="version" value="{{ r.version }}">
+<label>Quantity to issue<input class="item-control" name="quantity" type="number" step="any" min="0.000001" max="{{ r.remaining }}" value="{{ r.remaining|quantity }}" required></label>
+<button class="btn btn-primary" name="action" value="issue">Issue from Stores</button>
+</form>
+<form method="post" action="{{ url_for('ops.move', key=r.id) }}" class="ops-row"><input type="hidden" name="csrf_token" value="{{ csrf_token() }}"><input type="hidden" name="submission_token" value="{{ submission_token() }}">
+<input type="hidden" name="version" value="{{ r.version }}">
+<label>Shortage note<input class="item-control" name="note" maxlength="300" required></label>
+<button class="btn btn-secondary" name="action" value="forward">Send remainder to Procurement</button>
+</form>
+{% elif role == 'technician' and r.sent > r.confirmed %}
+<form method="post" action="{{ url_for('ops.move', key=r.id) }}"><input type="hidden" name="csrf_token" value="{{ csrf_token() }}"><input type="hidden" name="submission_token" value="{{ submission_token() }}">
+<input type="hidden" name="version" value="{{ r.version }}">
+<button class="btn btn-primary" name="action" value="confirm">Confirm receipt of {{ (r.sent-r.confirmed)|quantity }} {{ r.item.unit }}</button>
+</form>
+{% elif role == 'procurement' and r.stage == 'Procurement' %}
+<a class="btn btn-primary" href="{{ url_for('buy.dashboard', req=r.id, _anchor='order-form') }}">Record supplier order</a>
+{% elif role == 'stock_staff' and r.stage == 'On order' %}<a class="btn btn-secondary" href="{{ url_for('stock_receive', purchase_order_id=r.order_id) }}">Receive against PO-{{ r.order_id }}</a>
+{% endif %}
+<details><summary>Activity · {{ r.events|length }}</summary>{% for event in r.events %}<p>{{ event.created_at.strftime('%d %b %Y %H:%M') }} UTC · {{ event.user.username }} · {{ event.note }}</p>{% endfor %}</details>
+</article>
+{% else %}<section class="card card-pad">No matching requisitions.</section>{% endfor %}
+{% for n in page.iter_pages() %}{% if n %}<a class="btn btn-secondary" href="{{ url_for('ops.requests', page=n, stage=request.args.get('stage','')) }}">{{ n }}</a>{% endif %}{% endfor %}
+{% endblock %}

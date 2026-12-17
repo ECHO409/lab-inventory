@@ -1,0 +1,10 @@
+{% macro icon(key) %}
+<svg class="dx-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+<path d="{{ {
+ 'stock':'M3 7l9-5 9 5v10l-9 5-9-5z M3 7l9 5 9-5 M12 12v10 M7.5 4.5l9 5',
+ 'slow':'M3 12a9 9 0 1 0 9-9 9 9 0 0 0-8 5 M3 3v5h5 M12 7v5l4 2',
+ 'equipment':'M6 3h5v9H6z M5 3h7 M7 15h3 M11 7a7 7 0 0 1 0 14 M3 21h18 M3 17h10',
+ 'review':'M5 3h14v18H5z M9 3v3h6V3 M12 10v4 M12 17h.01'
+}[key] }}"/>
+</svg>
+{% endmacro %}
