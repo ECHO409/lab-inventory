@@ -1854,8 +1854,9 @@ def register_routes(app):
         status = request.args.get("status", "all")
         if status not in {"all", "available", "missing"}:
             status = "all"
+        lab_id = get_current_lab().id
         query = (Item.query.options(defer(Item.sds_file_data))
-                 .filter(Item.category.in_(EXPIRY_CATEGORIES), Item.is_archived.is_(False)))
+                 .filter(Item.lab_id == lab_id, Item.category.in_(EXPIRY_CATEGORIES), Item.is_archived.is_(False)))
         has_sds = db.or_(Item.sds_file_name.is_not(None), Item.sds_url.is_not(None))
         if status == "available":
             query = query.filter(has_sds)
@@ -1866,22 +1867,24 @@ def register_routes(app):
             query = query.filter(db.or_(Item.name.ilike(like), Item.inventory_id.ilike(like), Item.manufacturer.ilike(like)))
         items = query.order_by(Item.name).all()
         counts = {
-            "all": Item.query.filter(Item.category.in_(EXPIRY_CATEGORIES), Item.is_archived.is_(False)).count(),
-            "available": Item.query.filter(Item.category.in_(EXPIRY_CATEGORIES), Item.is_archived.is_(False), has_sds).count(),
-            "missing": Item.query.filter(Item.category.in_(EXPIRY_CATEGORIES), Item.is_archived.is_(False), ~has_sds).count(),
+            "all": Item.query.filter(Item.lab_id == lab_id, Item.category.in_(EXPIRY_CATEGORIES), Item.is_archived.is_(False)).count(),
+            "available": Item.query.filter(Item.lab_id == lab_id, Item.category.in_(EXPIRY_CATEGORIES), Item.is_archived.is_(False), has_sds).count(),
+            "missing": Item.query.filter(Item.lab_id == lab_id, Item.category.in_(EXPIRY_CATEGORIES), Item.is_archived.is_(False), ~has_sds).count(),
         }
         return render_template("sds_library.html", items=items, q=q, status=status, counts=counts)
 
     @app.route("/sds/<int:item_id>")
     @login_required
     def sds_view(item_id):
-        item = Item.query.filter(Item.id == item_id, Item.category.in_(EXPIRY_CATEGORIES)).first_or_404()
+        item = Item.query.filter(Item.id == item_id, Item.lab_id == get_current_lab().id,
+                                 Item.category.in_(EXPIRY_CATEGORIES)).first_or_404()
         return render_template("sds_view.html", item=item)
 
     @app.route("/sds/<int:item_id>/document")
     @login_required
     def sds_document(item_id):
-        item = Item.query.filter(Item.id == item_id, Item.category.in_(EXPIRY_CATEGORIES)).first_or_404()
+        item = Item.query.filter(Item.id == item_id, Item.lab_id == get_current_lab().id,
+                                 Item.category.in_(EXPIRY_CATEGORIES)).first_or_404()
         if not item.sds_file_data:
             abort(404)
         return send_file(BytesIO(item.sds_file_data), mimetype="application/pdf",
@@ -1965,13 +1968,13 @@ def register_routes(app):
     @app.route("/item/<int:item_id>/edit", methods=["GET", "POST"])
     @role_required("admin")
     def item_edit(item_id):
-        item = Item.query.get_or_404(item_id)
+        item = Item.query.filter_by(id=item_id, lab_id=get_current_lab().id).first_or_404()
         form = ItemForm(obj=item)
         form.category.data = item.category
         if request.method == "GET":
             form.current_qty.data = item.current_qty
         form.area_id.choices = [(0, "—")] + [
-            (a.id, a.name) for a in Area.query.filter_by(is_active=True)
+            (a.id, a.name) for a in Area.query.filter_by(lab_id=item.lab_id, is_active=True)
             .order_by(Area.sort_order).all()
         ]
         if item.area and not item.area.is_active:
@@ -2061,10 +2064,10 @@ def register_routes(app):
     @app.route("/item/<int:item_id>")
     @login_required
     def item_detail(item_id):
-        item = Item.query.get_or_404(item_id)
+        item = Item.query.filter_by(id=item_id, lab_id=get_current_lab().id).first_or_404()
         tx_form = TransactionForm()
         tx_form.unit.data = item.unit
-        areas = (Area.query.filter_by(is_active=True)
+        areas = (Area.query.filter_by(lab_id=item.lab_id, is_active=True)
              .order_by(Area.sort_order).all())
         return render_template("item_detail.html", item=item,
                        tx_form=tx_form, areas=areas,
@@ -2074,7 +2077,7 @@ def register_routes(app):
     @app.route("/item/<int:item_id>/transaction", methods=["POST"])
     @role_required("admin", "technician")
     def item_transaction(item_id):
-        item = Item.query.filter_by(id=item_id).with_for_update().first_or_404()
+        item = Item.query.filter_by(id=item_id, lab_id=get_current_lab().id).with_for_update().first_or_404()
         form = TransactionForm()
 
         if not form.validate_on_submit():
@@ -2141,7 +2144,7 @@ def register_routes(app):
     @app.route("/item/<int:item_id>/relocate", methods=["POST"])
     @role_required("admin", "technician")
     def item_relocate(item_id):
-        item = Item.query.get_or_404(item_id)
+        item = Item.query.filter_by(id=item_id, lab_id=get_current_lab().id).first_or_404()
         area_id = request.form.get("area_id", type=int)
         area = Area.query.filter_by(id=area_id, is_active=True).first()
         location = request.form.get("location", "").strip()
@@ -2162,7 +2165,7 @@ def register_routes(app):
     @app.route("/item/<int:item_id>/location", methods=["POST"])
     @role_required("admin", "technician")
     def item_location_update(item_id):
-        item = Item.query.get_or_404(item_id)
+        item = Item.query.filter_by(id=item_id, lab_id=get_current_lab().id).first_or_404()
         location = request.form.get("location", "").strip()
         archived_update = request.form.get("return_to") == "archived"
         if len(location) > 80:
@@ -2188,7 +2191,7 @@ def register_routes(app):
     @app.route("/item/<int:item_id>/archive", methods=["POST"])
     @role_required("admin", "technician")
     def item_archive(item_id):
-        item = Item.query.get_or_404(item_id)
+        item = Item.query.filter_by(id=item_id, lab_id=get_current_lab().id).first_or_404()
         if item.current_qty > 0:
             flash("Only out-of-stock items can be archived.", "warning")
             return redirect(url_for("item_detail", item_id=item.id))
@@ -2202,7 +2205,7 @@ def register_routes(app):
     @app.route("/item/<int:item_id>/delete", methods=["POST"])
     @role_required("admin")
     def item_delete(item_id):
-        item = Item.query.get_or_404(item_id)
+        item = Item.query.filter_by(id=item_id, lab_id=get_current_lab().id).first_or_404()
         item_ref = item.inventory_id
         before = item_snapshot(item)
         log_audit("DELETE", "Item", item.id, before=before)
@@ -2214,7 +2217,7 @@ def register_routes(app):
     @app.route("/item/<int:item_id>/restore", methods=["POST"])
     @role_required("admin", "technician")
     def item_restore(item_id):
-        item = Item.query.get_or_404(item_id)
+        item = Item.query.filter_by(id=item_id, lab_id=get_current_lab().id).first_or_404()
         if not item.is_archived:
             flash("This item is not archived.", "warning")
             return redirect(url_for("item_detail", item_id=item.id))
@@ -2244,7 +2247,8 @@ def register_routes(app):
     @app.route("/transactions")
     @login_required
     def transactions():
-        txs = (Transaction.query
+        txs = (Transaction.query.join(Item, Transaction.item_id == Item.id)
+               .filter(Item.lab_id == get_current_lab().id)
                .order_by(Transaction.entry_date.desc())
                .limit(300).all())
         return render_template("transactions.html", txs=txs)
@@ -2285,7 +2289,7 @@ def register_routes(app):
                 return redirect(url_for("import_page"))
 
             try:
-                summary = import_workbook(f, current_user.id)
+                summary = import_workbook(f, get_current_lab().id)
                 log_audit("IMPORT", "Item", None)
                 db.session.commit()
                 return render_template("import.html", summary=summary)
@@ -2305,7 +2309,7 @@ def register_routes(app):
     @app.route("/export/native")
     @login_required
     def export_native_route():
-        buf = export_native()
+        buf = export_native(get_current_lab().id)
         log_audit("EXPORT", "Item", None)
         db.session.commit()
         stamp = datetime.now().strftime("%Y%m%d_%H%M")
@@ -2319,7 +2323,7 @@ def register_routes(app):
     @app.route("/export/sop")
     @login_required
     def export_sop_route():
-        buf = export_sop()
+        buf = export_sop(get_current_lab().id)
         log_audit("EXPORT", "Item", None)
         db.session.commit()
         stamp = datetime.now().strftime("%Y%m%d_%H%M")

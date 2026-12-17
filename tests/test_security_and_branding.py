@@ -1,5 +1,8 @@
 import unittest
 from datetime import date, timedelta
+from io import BytesIO
+
+import pandas as pd
 
 from app import create_app, bootstrap_areas, DEFAULT_AREAS
 from models import db, User, Item, Area, Lab, Transaction
@@ -189,6 +192,36 @@ class SecurityAndBrandingTests(unittest.TestCase):
             denied = client.get("/stock-dashboard")
             self.assertEqual(denied.status_code, 302)
             self.assertEqual(denied.headers["Location"], "/")
+
+    def test_import_uses_the_selected_lab_and_scopes_item_access(self):
+        with self.app.test_client() as client:
+            self._login_admin(client)
+            with self.app.app_context():
+                diagnostic = Lab.query.filter_by(code="diagnostic").one()
+                research = Lab.query.filter_by(code="research").one()
+                diagnostic_id, research_id = diagnostic.id, research.id
+            buffer = BytesIO()
+            with pd.ExcelWriter(buffer, engine="openpyxl") as writer:
+                pd.DataFrame([{"Item Description": "Diagnostic Analyzer", "Category": "Equipment",
+                               "Quantity": 1, "Unit": "each"}]).to_excel(
+                                   writer, sheet_name="Main Lab", index=False)
+            buffer.seek(0)
+            client.post(f"/lab/{diagnostic_id}/select")
+            response = client.post("/import", data={
+                "file": (buffer, "diagnostic_inventory.xlsx"),
+            }, content_type="multipart/form-data", follow_redirects=True)
+            self.assertEqual(response.status_code, 200)
+            response_html = response.get_data(as_text=True)
+            if "Import failed" in response_html:
+                raise AssertionError(response_html[response_html.index("Import failed"):][:350])
+            with self.app.app_context():
+                imported = Item.query.filter_by(name="Diagnostic Analyzer", lab_id=diagnostic_id).one()
+                self.assertIsNotNone(Area.query.filter_by(name="Main Lab", lab_id=diagnostic_id).first())
+                self.assertEqual(Item.query.filter_by(name="Diagnostic Analyzer", lab_id=research_id).count(), 0)
+                item_id = imported.id
+            self.assertEqual(client.get(f"/item/{item_id}").status_code, 200)
+            client.post(f"/lab/{research_id}/select")
+            self.assertEqual(client.get(f"/item/{item_id}").status_code, 404)
 
     def test_dashboard_alerts_link_to_lab_filtered_records(self):
         with self.app.test_client() as client:

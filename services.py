@@ -65,9 +65,12 @@ ID_PREFIX = {
 }
 
 
-def next_inventory_id(category):
+def next_inventory_id(category, lab_id=None):
     prefix = ID_PREFIX.get(category, "ITM")
-    rows = Item.query.filter(Item.inventory_id.like(f"{prefix}-%")).all()
+    query = Item.query.filter(Item.inventory_id.like(f"{prefix}-%"))
+    if lab_id is not None:
+        query = query.filter_by(lab_id=lab_id)
+    rows = query.all()
     max_n = 0
     for r in rows:
         try:
@@ -266,11 +269,12 @@ def _looks_like_total(name):
 # -----------------------------------------------------------------------------
 # Import — one sheet (unified)
 # -----------------------------------------------------------------------------
-def _import_sheet(df, user_id, sheet_name):
+def _import_sheet(df, sheet_name, lab_id):
     area_name = (sheet_name or "Imported").strip()
-    area = Area.query.filter_by(name=area_name).first()
+    area = Area.query.filter_by(name=area_name, lab_id=lab_id).first()
     if not area:
         area = Area(name=area_name,
+                    lab_id=lab_id,
                     sort_order=(Area.query.count() or 0) + 1)
         db.session.add(area)
         db.session.flush()
@@ -301,7 +305,8 @@ def _import_sheet(df, user_id, sheet_name):
         existing = (Item.query
                     .filter_by(name=full_name,
                                category=mapped_cat,
-                               area_id=area.id)
+                               area_id=area.id,
+                               lab_id=lab_id)
                     .first())
         if existing:
             updated += 1
@@ -309,10 +314,11 @@ def _import_sheet(df, user_id, sheet_name):
 
         item = Item(
             inventory_id=_clean(_val(row, "inventory_id"))
-                         or next_inventory_id(mapped_cat),
+                         or next_inventory_id(mapped_cat, lab_id),
             name=full_name,
             category=mapped_cat,
             area_id=area.id,
+            lab_id=lab_id,
             manufacturer=_clean(_val(row, "manufacturer")),
             lot_serial=_clean(_val(row, "lot")),
             opening_qty=qty,
@@ -330,7 +336,6 @@ def _import_sheet(df, user_id, sheet_name):
             responsible=_clean(_val(row, "responsible")),
             notes=_clean(_val(row, "notes")),
             is_archived=qty <= 0,
-            created_by_id=user_id,
             sds_url=find_sds_url(full_name) if mapped_cat in ("Reagent", "Chemical") else None,
         )
         db.session.add(item)
@@ -350,7 +355,7 @@ SKIP_SHEETS = {
 }
 
 
-def import_workbook(file_storage, user_id):
+def import_workbook(file_storage, lab_id):
     filename = file_storage.filename.lower()
 
     summary = {
@@ -369,7 +374,7 @@ def import_workbook(file_storage, user_id):
         if table is None or table.empty:
             raise ValueError("Could not find a recognizable header row in the CSV.")
 
-        a, u, s = _import_sheet(table, user_id, "CSV Import")
+        a, u, s = _import_sheet(table, "CSV Import", lab_id)
         summary["sheets"].append({"name": file_storage.filename,
                                   "added": a, "updated": u, "skipped": s})
         summary["totals"] = {"added": a, "updated": u, "skipped": s}
@@ -396,7 +401,7 @@ def import_workbook(file_storage, user_id):
             })
             continue
 
-        a, u, s = _import_sheet(table, user_id, sheet_name)
+        a, u, s = _import_sheet(table, sheet_name, lab_id)
 
         summary["sheets"].append({
             "name": sheet_name, "added": a, "updated": u, "skipped": s
@@ -412,12 +417,14 @@ def import_workbook(file_storage, user_id):
 # -----------------------------------------------------------------------------
 # Export — Native
 # -----------------------------------------------------------------------------
-def export_native():
+def export_native(lab_id=None):
     buf = io.BytesIO()
 
     def rows_for(category):
-        items = Item.query.filter_by(category=category, is_archived=False) \
-                          .order_by(Item.name).all()
+        query = Item.query.filter_by(category=category, is_archived=False)
+        if lab_id is not None:
+            query = query.filter_by(lab_id=lab_id)
+        items = query.order_by(Item.name).all()
         out = []
         for i in items:
             out.append({
@@ -458,7 +465,10 @@ def export_native():
                 columns=["Inventory ID", "Item / Description", "Category"])
             df.to_excel(w, sheet_name=cat[:31], index=False)
 
-        txs = Transaction.query.order_by(Transaction.entry_date.desc()).all()
+        query = Transaction.query.join(Item, Transaction.item_id == Item.id)
+        if lab_id is not None:
+            query = query.filter(Item.lab_id == lab_id)
+        txs = query.order_by(Transaction.entry_date.desc()).all()
         tx_rows = [{
             "Transaction Date": t.trans_date,
             "Transaction Ref.": t.trans_ref or "",
@@ -503,12 +513,14 @@ SOP_STOCK_HEADERS = [
 ]
 
 
-def export_sop():
+def export_sop(lab_id=None):
     buf = io.BytesIO()
 
     master_rows = []
-    items = Item.query.filter_by(is_archived=False).order_by(
-        Item.category, Item.name).all()
+    item_query = Item.query.filter_by(is_archived=False)
+    if lab_id is not None:
+        item_query = item_query.filter_by(lab_id=lab_id)
+    items = item_query.order_by(Item.category, Item.name).all()
     for i in items:
         master_rows.append({
             "Inventory ID": i.inventory_id,
@@ -542,7 +554,10 @@ def export_sop():
     master_df = pd.DataFrame(master_rows, columns=SOP_MASTER_HEADERS)
 
     tx_rows = []
-    for t in Transaction.query.order_by(Transaction.entry_date.desc()).all():
+    tx_query = Transaction.query.join(Item, Transaction.item_id == Item.id)
+    if lab_id is not None:
+        tx_query = tx_query.filter(Item.lab_id == lab_id)
+    for t in tx_query.order_by(Transaction.entry_date.desc()).all():
         tx_rows.append({
             "Transaction Date": t.trans_date,
             "Transaction Ref.": t.trans_ref or "",

@@ -10,9 +10,11 @@
 <div class="page-header">
     <div>
         <h1 class="page-title">Import Inventory</h1>
-        <div class="page-sub">Upload an Excel or CSV file. The importer detects the layout automatically.</div>
+        <div class="page-sub">Upload an Excel or CSV file. The importer detects the layout automatically and saves it to the selected laboratory.</div>
     </div>
 </div>
+
+<div class="card card-pad" role="status" style="margin-bottom:16px">Import destination: <strong>{{ CURRENT_LAB.name if CURRENT_LAB else 'Select a laboratory first' }}</strong></div>
 
 <div class="card card-pad" style="max-width:760px;">
     <form method="post" enctype="multipart/form-data">
