@@ -32,7 +32,24 @@
 {% elif role == 'technician' and r.sent > r.confirmed %}
 <form method="post" action="{{ url_for('ops.move', key=r.id) }}"><input type="hidden" name="csrf_token" value="{{ csrf_token() }}"><input type="hidden" name="submission_token" value="{{ submission_token() }}">
 <input type="hidden" name="version" value="{{ r.version }}">
-<button class="btn btn-primary" name="action" value="confirm">Confirm receipt of {{ (r.sent-r.confirmed)|quantity }} {{ r.item.unit }}</button>
+{% if r.id in options %}
+{% set target = options[r.id].target %}
+{% if target %}
+<p>Receive into {{ target.inventory_id }} ? {{ target.name }}{% if target.is_archived %} (will reactivate){% endif %}</p>
+{% else %}
+<label>Lab inventory record
+<select class="item-control" name="inventory_id" required>
+<option value="" disabled selected>Choose the matching item or create a record</option>
+{% for target in options[r.id].choices %}<option value="{{ target.inventory_id }}">{{ target.inventory_id }} ? {{ target.name }}{% if target.is_archived %} (will reactivate){% endif %}</option>{% endfor %}
+<option value="__new__">Create new record for {{ r.item.sku }}</option>
+</select></label>
+<p>Linking an existing item preserves its balance and switches it to lot tracking.</p>
+{% endif %}
+{% for line in r.dispatches if not line.receipt_id %}
+<p>{{ line.issue.reference }} ? Lot {{ line.issue.lot.lot_number }} ? {{ (-line.issue.qty_delta)|quantity }} {{ r.item.unit }} ? Expiry {{ line.issue.lot.expiry_date or 'not recorded' }}</p>
+{% endfor %}
+{% endif %}
+<button class="btn btn-primary" name="action" value="confirm">Approve receipt of {{ (r.sent-r.confirmed)|quantity }} {{ r.item.unit }}</button>
 </form>
 {% elif role == 'procurement' and r.stage == 'Procurement' %}
 <a class="btn btn-primary" href="{{ url_for('buy.dashboard', req=r.id, _anchor='order-form') }}">Record supplier order</a>

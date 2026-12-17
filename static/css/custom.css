@@ -357,7 +357,7 @@ button {
 }
 
 .topbar-lab-switch select {
-  max-width: 155px;
+  max-width: 200px;
   height: 32px;
   padding: 0 26px 0 9px;
   border: 1px solid var(--border);
@@ -2600,16 +2600,15 @@ canvas {
   --lab-line: #fcd9a2;
 }
 
-@media (min-width: 601px) {
-  .lab-card-grid-with-stock {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-  }
+.lab-card-procurement {
+  --lab-accent: #6840a1;
+  --lab-wash: #f5efff;
+  --lab-line: #dbc7fa;
 }
 
-@media (min-width: 1100px) {
-  .lab-card-grid-with-stock {
-    grid-template-columns: repeat(4, minmax(0, 1fr));
-  }
+.lab-card-grid.dashboard-cards {
+  margin-top: 20px;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 320px), 1fr));
 }
 
 .lab-card-diagnostic {
@@ -3596,7 +3595,8 @@ canvas {
   min-height: 52px;
 }
 
-.stock-lab-filter select {
+.stock-lab-filter select,
+.stock-lab-filter input[type="month"] {
   min-width: 116px;
   padding: 7px 27px 7px 10px;
   border: 1px solid #d2d8e1;

@@ -4,9 +4,15 @@
 <h1 class="page-title">{{ mode }}</h1>
 {% if mode == "Notifications" %}
 <p>Current tasks and exceptions · open a row to investigate.</p>
+{% for destination, count in other_deliveries %}
+<form class="card card-pad" method="post" action="{{ url_for('select_lab', lab_id=destination.id) }}">
+<input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+<button class="btn btn-primary" name="open" value="receipts">Review deliveries in {{ destination.name }} ({{ count }})</button>
+</form>
+{% endfor %}
 <section class="card search-results">
 {% for label,count,link in alerts %}<a href="{{ link }}"><strong>{{ label }}</strong><span>{{ count }}</span><b>Open →</b></a>
-{% else %}<p>No outstanding alerts.</p>{% endfor %}
+{% else %}{% if not other_deliveries %}<p>No outstanding alerts.</p>{% endif %}{% endfor %}
 </section>
 {% else %}
 <p>{{ lab.name }} · Physical quantities by lot, including expired stock.</p>

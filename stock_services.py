@@ -3,7 +3,7 @@ from decimal import Decimal, InvalidOperation
 
 from sqlalchemy import case, or_, update
 
-from models import db, StockCatalogItem, LabStockSetting, StockLocation, StockLot, StockLedger, Lab
+from models import db, StockCatalogItem, LabStockSetting, StockLocation, StockLot, StockLedger, Lab, DispatchLine, LabProduct, Item
 
 
 class StockOperationError(ValueError):
@@ -80,12 +80,14 @@ def record_receipt(*, catalog_item_id, location_id, lot_number, expiry_date, qua
     return lot
 
 
-def issue_fefo(*, catalog_item_id, destination_lab_id, issued_to, quantity, reference, actor_id):
+def issue_fefo(*, supply, quantity, reference, actor_id):
+    catalog_item_id, destination_lab_id = supply.item_id, supply.lab_id
+    issued_to = supply.requester.full_name or supply.requester.username
     catalog = db.session.get(StockCatalogItem, catalog_item_id)
     destination = db.session.get(Lab, destination_lab_id)
     if not catalog or not catalog.is_active:
         raise StockOperationError("Choose an active catalog item.")
-    if not destination or not destination.is_active:
+    if not destination or not destination.is_active or destination.code == "radiology":
         raise StockOperationError("Choose an active destination laboratory.")
     issued_to = (issued_to or "").strip()
     reference = (reference or "").strip()
@@ -106,16 +108,6 @@ def issue_fefo(*, catalog_item_id, destination_lab_id, issued_to, quantity, refe
     if available < requested:
         raise StockOperationError(f"Only {available:g} {catalog.unit} is available in central stock.")
 
-    destination_location = StockLocation.query.filter_by(lab_id=destination.id, name="Lab Store").first()
-    if destination_location is None:
-        destination_location = StockLocation(lab_id=destination.id, name="Lab Store")
-        db.session.add(destination_location)
-        db.session.flush()
-    setting = LabStockSetting.query.filter_by(lab_id=destination.id, catalog_item_id=catalog.id).first()
-    if setting is None:
-        db.session.add(LabStockSetting(lab_id=destination.id, catalog_item_id=catalog.id,
-                                       min_stock_threshold=0, par_level=0))
-
     remaining = requested
     ledger_rows = []
     for source in lots:
@@ -134,32 +126,78 @@ def issue_fefo(*, catalog_item_id, destination_lab_id, issued_to, quantity, refe
         source.qty_on_hand = float(after)
         source.status = "DEPLETED" if after == 0 else "ACTIVE"
 
-        destination_lot = StockLot(
-            catalog_item_id=catalog.id,
-            location_id=destination_location.id,
-            lot_number=source.lot_number,
-            expiry_date=source.expiry_date,
-            qty_on_hand=float(moved),
-            status="ACTIVE",
-            received_at=source.received_at,
-            supplier=source.supplier,
-            delivery_note=reference,
-        )
-        db.session.add(destination_lot)
-        db.session.flush()
-        ledger_rows.extend([
-            StockLedger(lot_id=source.id, action_type="ISSUE", qty_delta=-float(moved),
-                       destination_lab_id=destination.id, issued_to=issued_to,
-                       reference=reference, performed_by_id=actor_id),
-            StockLedger(lot_id=destination_lot.id, action_type="TRANSFER_IN", qty_delta=float(moved),
-                       source_lab_id=None, destination_lab_id=destination.id,
-                       issued_to=issued_to, reference=reference, performed_by_id=actor_id),
-        ])
+        issue = StockLedger(lot_id=source.id, action_type="ISSUE", qty_delta=-float(moved),
+                            destination_lab_id=destination.id, issued_to=issued_to,
+                            reference=reference, performed_by_id=actor_id)
+        db.session.add(DispatchLine(supply=supply, issue=issue))
+        ledger_rows.append(issue)
         remaining -= moved
-    db.session.add_all(ledger_rows)
-    if catalog.legacy_item_id and catalog.legacy_item.lab_id == destination.id:
-        catalog.legacy_item.is_archived = False
     return ledger_rows
+
+
+def linked_item(catalog, lab_id):
+    if catalog.legacy_item and catalog.legacy_item.lab_id == lab_id:
+        return catalog.legacy_item
+    link = LabProduct.query.filter_by(lab_id=lab_id, catalog_id=catalog.id).first()
+    return db.session.get(Item, link.item_id) if link else None
+
+
+def approve_delivery(supply, actor_id, inventory_id=""):
+    lines = [line for line in supply.dispatches if line.receipt_id is None]
+    if not lines:
+        # Pre-upgrade issues already generated their TRANSFER_IN entries.
+        return
+    catalog = StockCatalogItem.query.filter_by(id=supply.item_id).with_for_update().one()
+    lab_id = supply.lab_id
+    location = StockLocation.query.filter_by(lab_id=lab_id, name="Lab Store").first()
+    if not location:
+        location = StockLocation(lab_id=lab_id, name="Lab Store")
+        db.session.add(location)
+    item = linked_item(catalog, lab_id)
+    if item is None:
+        inventory_id = inventory_id.strip()
+        if inventory_id:
+            item = Item.query.filter_by(lab_id=lab_id, inventory_id=inventory_id).with_for_update().first()
+            if not item or item.lot_balance is not None:
+                raise StockOperationError("Choose an unlinked inventory ID in this laboratory.")
+            if item.category != catalog.category or item.unit.casefold() != catalog.unit.casefold():
+                raise StockOperationError("The inventory category and unit must match the delivery.")
+            if item.current_qty < 0:
+                raise StockOperationError("Reconcile the negative inventory balance before accepting.")
+            if item.current_qty:
+                # Preserve pre-link stock when converting from transaction to lot balances.
+                opening = StockLot(catalog_item=catalog, location=location, lot_number=item.lot_serial or "Opening",
+                                   qty_on_hand=item.current_qty, expiry_date=item.expiry_date,
+                                   status="EXPIRED" if item.expiry_date and item.expiry_date <= date.today() else "ACTIVE")
+                db.session.add(StockLedger(lot=opening, action_type="OPENING", qty_delta=item.current_qty,
+                                           destination_lab_id=lab_id, performed_by_id=actor_id))
+        else:
+            code = catalog.sku if len(catalog.sku) <= 30 else f"STOCK-{catalog.id}"
+            if Item.query.filter_by(lab_id=lab_id, inventory_id=code).first():
+                raise StockOperationError("This SKU already exists in the lab. Select its inventory ID to link it.")
+            item = Item(inventory_id=code, lab_id=lab_id, category=catalog.category, name=catalog.name,
+                        unit=catalog.unit, manufacturer=catalog.manufacturer, location=location.name,
+                        received_date=date.today())
+            db.session.add(item)
+            db.session.flush()
+        db.session.add(LabProduct(item_id=item.id, lab_id=lab_id, catalog_id=catalog.id))
+    item.is_archived = False
+    if not LabStockSetting.query.filter_by(lab_id=lab_id, catalog_item_id=catalog.id).first():
+        db.session.add(LabStockSetting(lab_id=lab_id, catalog_item_id=catalog.id,
+                                       min_stock_threshold=item.min_level or 0, par_level=item.reorder_level or 0))
+    for line in lines:
+        issue = line.issue
+        source = issue.lot
+        if source.expiry_date and source.expiry_date <= date.today():
+            raise StockOperationError("A dispatched lot has expired. Contact Stores before accepting it.")
+        lot = StockLot(catalog_item=catalog, location=location, lot_number=source.lot_number,
+                       expiry_date=source.expiry_date, qty_on_hand=-issue.qty_delta,
+                       supplier=source.supplier, delivery_note=issue.reference)
+        line.receipt = StockLedger(lot=lot, action_type="TRANSFER_IN", qty_delta=-issue.qty_delta,
+                                   destination_lab_id=lab_id, issued_to=issue.issued_to,
+                                   reference=issue.reference, performed_by_id=actor_id)
+    db.session.flush()
+    db.session.expire(item, ["lot_balance"])
 
 
 def change_lab_lot(*, lot_id, action, quantity, actor_id, reason_code=None, reference=None, expected_qty=None):

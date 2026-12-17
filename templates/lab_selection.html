@@ -4,7 +4,7 @@
 <head>
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
-    <title>Choose a Lab — MSU NPRDC Inventory</title>
+    <title>Choose a workspace — MSU NPRDC Inventory</title>
     <link rel="stylesheet" href="{{ url_for('static', filename='css/custom.css') }}">
     <link rel="stylesheet" href="{{ url_for('static', filename='css/workspace.css') }}">
 </head>
@@ -31,8 +31,12 @@
         <section class="lab-selection-page" aria-labelledby="lab-selection-title">
             <div class="lab-selection-heading">
                 <span class="lab-selection-eyebrow">Authorized facility access</span>
+                {% if current_user.role == 'admin' %}
+                <h1 id="lab-selection-title">Choose a workspace</h1>
+                <p>Open a laboratory inventory or go directly to Stock or Procurement.</p>
+                {% else %}
                 <h1 id="lab-selection-title">Select Laboratory Inventory</h1>
-                <p>Choose a laboratory inventory.</p>
+                {% endif %}
             </div>
 
             <div class="lab-card-grid">
@@ -68,6 +72,32 @@
                 {% endfor %}
             </div>
 
+            {% if current_user.role == 'admin' %}
+            <div class="lab-card-grid dashboard-cards">
+                {% for code, label, initials, endpoint, subtitle, purpose, details in [
+                    ('stock', 'Stock', 'ST', 'stock_dashboard', 'Central store',
+                     'Track supplies across the central store and all laboratories.',
+                     ['Check available quantities', 'Review receipts and issues', 'Identify shortages']),
+                    ('procurement', 'Procurement', 'PR', 'buy.dashboard', 'Purchasing',
+                     'Follow laboratory requests from requisition to delivery.',
+                     ['Review purchasing needs', 'Track supplier orders', 'Check outstanding deliveries'])
+                ] %}
+                <article class="lab-card lab-card-{{ code }}">
+                    <div class="lab-card-topline">
+                        <span class="lab-card-icon" aria-hidden="true">{{ initials }}</span>
+                        <span class="lab-card-count">All labs</span>
+                    </div>
+                    <h2>{{ label }} Dashboard</h2>
+                    <p class="lab-card-subtitle">{{ subtitle }}</p>
+                    <p class="lab-card-purpose">{{ purpose }}</p>
+                    <ul class="lab-card-list">
+                        {% for detail in details %}<li>{{ detail }}</li>{% endfor %}
+                    </ul>
+                    <a class="lab-enter-button" href="{{ url_for(endpoint) }}">Open {{ label }} <span aria-hidden="true">&#8594;</span></a>
+                </article>
+                {% endfor %}
+            </div>
+            {% endif %}
             <aside class="lab-selection-status" role="status">
                 <span class="lab-status-indicator" aria-hidden="true"></span>
                 <span>Research and Diagnostic are available. Radiology inventory is under development.</span>

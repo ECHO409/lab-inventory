@@ -25,11 +25,28 @@
     </a>
     {% endfor %}
 </section>
+<section class="stock-panel">
+    <div class="store-heading"><h2>Inventory alerts</h2><a href="{{ url_for('stock_alerts') }}">All items &rarr;</a></div>
+    <div class="alert-links">
+        {% for key, label in labels.items() %}
+        <a href="{{ url_for('stock_alerts', kind=key) }}">{{ label }} <strong>{{ summary[key] }}</strong></a>
+        {% endfor %}
+    </div>
+    <p class="store-note">All labs and central store. Expiry counts are per lot. <a href="#stock-by-lab-title">View by lab</a></p>
+</section>
 <div class="store-grid">
     <section class="stock-panel">
         <div class="store-heading">
             <h2>Stock movements</h2>
             <form method="get" class="stock-lab-filter">
+            <select name="period" aria-label="Analysis period" onchange="this.form.submit()">
+                <option value="six" {% if not daily %}selected{% endif %}>6 months</option>
+                <option value="month" {% if daily %}selected{% endif %}>1 month</option>
+            </select>
+            {% if daily %}
+            <input type="month" name="month" aria-label="Analysis month" max="{{ current_month }}"
+                   value="{{ selected_month }}" onchange="if (this.value && this.validity.valid) this.form.submit()">
+            {% endif %}
             <select name="lab_id" aria-label="Movement location" onchange="this.form.submit()">
                 <option value="">Central store</option>
                 {% for lab in labs %}<option value="{{ lab.id }}" {% if selected_lab_id == lab.id %}selected{% endif %}>{{ lab.name }}</option>{% endfor %}
@@ -42,27 +59,31 @@
 
             </form>
         </div>
-        <div class="store-key"><span>Received</span><span>{{ 'Used' if selected_lab_id else 'Issued' }}</span></div>
+        {% set outgoing = 'Used' if selected_lab_id else 'Issued' %}
+        <div class="store-key"><span>Received {{ trend|sum(attribute='received')|quantity }}</span><span>{{ outgoing }} {{ trend|sum(attribute='issued')|quantity }}</span></div>
         {% if trend|sum(attribute='received') or trend|sum(attribute='issued') %}
-        <div class="store-bars">
+        <div class="store-bars{% if daily %} daily-bars{% endif %}">
             {% for row in trend %}
-            <div>
+            <div {% if daily %}tabindex="0" aria-label="{{ row.label }} {{ period_label }}, Received {{ row.received|quantity }}, {{ outgoing }} {{ row.issued|quantity }}"{% endif %}>
                 {% for field in ['received','issued'] %}
                 <div class="store-bar" style="height: {{ row[field] * 100 / chart_max }}%">
-                    <span>{{ row[field]|quantity }}</span>
+                    {% if not daily %}<span>{{ row[field]|quantity }}</span>{% endif %}
                 </div>
                 {% endfor %}
-                <small>{{ row.month }}</small>
+                {% if daily %}
+                <div class="day-detail">{{ row.label }} {{ period_label }}<br>Received {{ row.received|quantity }} · {{ outgoing }} {{ row.issued|quantity }}</div>
+                {% endif %}
+                <small>{{ row.label }}</small>
             </div>
             {% endfor %}
         </div>
         {% else %}
-        <p class="store-empty">No movements in the last six months for this selection.</p>
+        <p class="store-empty">No movements in {{ period_label }} for this selection.</p>
         {% endif %}
     </section>
     <section class="stock-panel">
         <div class="store-heading"><h2>Distribution to labs</h2></div>
-        <p class="store-note">Share of issue entries to active labs over six months</p>
+        <p class="store-note">Share of issue entries to active labs in {{ period_label }}</p>
         {% for row in distribution %}
         <a class="store-share" href="{{ url_for('stock_inventory', lab_id=row.lab.id) }}">
             <span>{{ row.lab.name }} <b>{{ row.count }} entries</b></span>
@@ -81,16 +102,16 @@
 <section class="stock-panel" aria-labelledby="stock-by-lab-title">
     <div class="stock-panel-heading" id="stock-by-lab-title">Laboratory balances</div>
     <div class="stock-table-wrap"><table class="stock-table">
-        <thead><tr><th>Lab</th><th>Active lines</th><th>Low / critical</th><th>Out</th><th>Near expiry</th><th>Expired</th><th>Report</th></tr></thead>
+        <thead><tr><th>Lab</th><th>Active lines</th><th>Out</th><th>Low</th><th>Expired</th><th>Near expiry</th><th>Service due</th><th>Archived</th><th>Stock report</th></tr></thead>
         <tbody>{% for row in lab_rows %}<tr>
-            <td><a class="stock-lab-link" href="{{ url_for('stock_inventory', lab_id=row.lab.id) }}">{{ row.lab.name }}</a></td>
+            <td><a class="stock-lab-link" href="{{ url_for('stock_alerts', lab_id=row.lab.id) }}">{{ row.lab.name }}</a></td>
             <td>{{ row.total }}</td>
-            <td><a href="{{ url_for('stock_lacking', lab_id=row.lab.id) }}">{% if row.low %}<span class="stock-badge stock-badge-warn">{{ row.low }} Low</span>{% else %}0{% endif %}</a></td>
-            <td><a href="{{ url_for('stock_inventory', lab_id=row.lab.id, status='out') }}">{% if row.out %}<span class="stock-badge stock-badge-danger">⚠ {{ row.out }} Out</span>{% else %}0{% endif %}</a></td>
-            <td><a href="{{ url_for('stock_inventory', lab_id=row.lab.id, status='expiring') }}">{% if row.expiring %}<span class="stock-badge stock-badge-warn">{{ row.expiring }} Near Exp.</span>{% else %}0{% endif %}</a></td>
-            <td><a href="{{ url_for('stock_inventory', lab_id=row.lab.id, status='expired') }}">{% if row.expired %}<span class="stock-badge stock-badge-danger">⚠ {{ row.expired }} Expired</span>{% else %}0{% endif %}</a></td>
+            {% for key in labels %}
+            <td><a href="{{ url_for('stock_alerts', lab_id=row.lab.id, kind=key) }}" aria-label="{{ row.lab.name }} {{ labels[key] }} {{ row.counts[key] }}">
+            {% if row.counts[key] %}<span class="stock-badge stock-badge-{{ 'danger' if key in ['expired','out'] else 'warn' }}">{{ row.counts[key] }}</span>{% else %}0{% endif %}</a></td>
+            {% endfor %}
             <td><a class="stock-report-link" href="{{ url_for('stock_report', lab_id=row.lab.id) }}">Download CSV</a></td>
-        </tr>{% else %}<tr><td colspan="7">No active labs found.</td></tr>{% endfor %}</tbody>
+        </tr>{% else %}<tr><td colspan="9">No active labs found.</td></tr>{% endfor %}</tbody>
     </table></div>
 </section>
 

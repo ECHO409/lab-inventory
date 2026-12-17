@@ -18,6 +18,7 @@
     {{ link('Returns', url_for('stock_inventory', action='returns'), 'M9 4L3 10l6 6M3 10h11a6 6 0 0 1 6 6v4', operation == 'returns') }}
     {{ link('Stocktaking', url_for('stock_inventory', action='count'), 'M4 4h16v16H4zM8 12l3 3 6-6', operation == 'count') }}
     {{ link('Requisition gaps', url_for('stock_lacking'), 'M8 4H4v17h16V4h-4M8 2h8v5H8zM8 12h8M8 16h5', page == 'stock_lacking', stock_sidebar_lacking_count) }}
+    {{ link('Inventory alerts', url_for('stock_alerts'), 'M12 3 2 21h20L12 3zm0 6v5m0 3v1', page == 'stock_alerts') }}
     {{ link('Expiry watch', url_for('stock_inventory', status='expiring'), 'M4 5h16v16H4zM8 3v5m8-5v5M4 10h16M12 13v2m0 3h.01', inventory and status in ('expired','expiring')) }}
     <div class="nav-section">Records</div>
     {{ link('Transactions', url_for('stock_history'), 'M3 7h17l-4-4m5 14H4l4 4', page == 'stock_history') }}

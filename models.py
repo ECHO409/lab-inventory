@@ -364,6 +364,14 @@ class StockLot(db.Model):
     )
 
 
+class LabProduct(db.Model):
+    """An additional laboratory's inventory record for a shared SKU."""
+    item_id = db.Column(db.ForeignKey("items.id"), primary_key=True)
+    lab_id = db.Column(db.ForeignKey("labs.id"), nullable=False)
+    catalog_id = db.Column(db.ForeignKey("stock_catalog_items.id"), nullable=False)
+    __table_args__ = (db.UniqueConstraint("lab_id", "catalog_id"),)
+
+
 # Only explicitly linked master records use physical lot balances. Other labs
 # holding this catalog item are excluded from the linked record's total.
 Item.lot_balance = column_property(
@@ -372,7 +380,9 @@ Item.lot_balance = column_property(
     .outerjoin(StockLocation, StockLocation.lab_id == Item.lab_id)
     .outerjoin(StockLot, db.and_(StockLot.catalog_item_id == StockCatalogItem.id,
                                  StockLot.location_id == StockLocation.id))
-    .where(StockCatalogItem.legacy_item_id == Item.id)
+    .where(db.or_(StockCatalogItem.legacy_item_id == Item.id,
+                  StockCatalogItem.id == select(LabProduct.catalog_id)
+                  .where(LabProduct.item_id == Item.id).correlate(Item).scalar_subquery()))
     .group_by(StockCatalogItem.id)
     .correlate(Item).scalar_subquery()
 )
@@ -486,6 +496,16 @@ class SupplyRequest(db.Model):
     @property
     def remaining(self):
         return self.quantity - self.sent
+
+
+class DispatchLine(db.Model):
+    """An issued lot stays in transit until its technician accepts it."""
+    issue_id = db.Column(db.ForeignKey("stock_ledger.id"), primary_key=True)
+    issue = db.relationship("StockLedger", foreign_keys=[issue_id])
+    request_id = db.Column(db.ForeignKey("supply_request.id"), nullable=False, index=True)
+    supply = db.relationship("SupplyRequest", backref="dispatches")
+    receipt_id = db.Column(db.ForeignKey("stock_ledger.id"), unique=True)
+    receipt = db.relationship("StockLedger", foreign_keys=[receipt_id])
 
 
 class RequestEvent(db.Model):

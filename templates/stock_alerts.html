@@ -1,0 +1,40 @@
+{% extends "base.html" %}
+{% block title %}Inventory alerts{% endblock %}
+{% block content %}
+<div class="page-header"><div><h1 class="page-title">Inventory alerts</h1>
+<p class="page-sub">Current balances, batches and equipment across all active laboratories and the central store.</p></div></div>
+<form class="filter-bar" method="get">
+    <select class="item-control" name="lab_id" aria-label="Location">
+        <option value="">All locations</option>
+        {% for id, name in locations.items() %}<option value="{{ id }}" {% if id == lab %}selected{% endif %}>{{ name }}</option>{% endfor %}
+    </select>
+    <select class="item-control" name="kind" aria-label="Alert type">
+        <option value="">All alerts</option>
+        {% for key, label in labels.items() %}<option value="{{ key }}" {% if key == kind %}selected{% endif %}>{{ label }}</option>{% endfor %}
+    </select>
+    <input class="item-control" name="q" value="{{ q }}" aria-label="Find item" placeholder="Item, ID, SKU or lot">
+    <button class="btn btn-primary">Filter</button><a href="{{ url_for('stock_alerts') }}">Reset</a>
+</form>
+<section class="stock-panel">
+<div class="store-heading"><h2>{{ total }} matching alerts</h2></div>
+<div class="stock-table-wrap"><table class="stock-table">
+<thead><tr><th>Location</th><th>Item</th><th>Alert</th><th>Quantity</th><th>Details</th><th>Action</th></tr></thead>
+<tbody>
+{% for row in rows %}
+<tr><td>{{ locations[row.lab_id] }}<small>{{ row.location or '' }}</small></td>
+<td><strong>{{ row.name }}</strong><small>{{ row.code }}{% if row.sku and row.sku != row.code %} / {{ row.sku }}{% endif %}</small>
+{% if row.batch %}<small>Lot / serial {{ row.batch }}</small>{% endif %}</td>
+<td>{% if row.kind == 'service' %}{{ 'Service overdue' if row.due < today else 'Service due' }}{% else %}{{ labels[row.kind] }}{% endif %}</td>
+<td>{{ row.qty|quantity }} {{ row.unit }}</td>
+<td>{% if row.due %}{{ row.due }}{% elif row.kind in ('low','out') %}Threshold {{ row.threshold|quantity }} {{ row.unit }}{% endif %}
+{% if row.responsible %}<small>{{ row.responsible }}</small>{% endif %}</td>
+<td>{% if row.lab_id and row.kind in ('low','out') and current_user.role == 'stock_staff' %}
+<a href="{{ url_for('stock_issue', destination_lab_id=row.lab_id, catalog_item_id=row.product_id) }}">Issue stock</a>
+{% elif row.product_id %}<a href="{{ url_for('stock_inventory', lab_id=row.lab_id or 'store', q=row.sku) }}">Inventory</a>{% endif %}</td></tr>
+{% else %}<tr><td colspan="6">No matching alerts.</td></tr>{% endfor %}
+</tbody></table></div>
+<div class="store-heading">
+{% if page > 1 %}<a href="{{ url_for('stock_alerts', lab_id=lab, kind=kind, q=q, page=page-1) }}">Previous</a>{% endif %}
+{% if page*50 < total %}<a href="{{ url_for('stock_alerts', lab_id=lab, kind=kind, q=q, page=page+1) }}">Next</a>{% endif %}
+</div></section>
+{% endblock %}

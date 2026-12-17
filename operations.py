@@ -11,8 +11,9 @@ from sqlalchemy.orm.exc import StaleDataError
 from models import (db, SupplyRequest, RequestEvent, StockCatalogItem, StockLot, StockLocation,
                     StockLedger, Lab, Item, Transaction, PurchaseOrder, EquipmentEvent,
                     CountSession, CountLine, AuditLog, PurchaseBudget)
-from stock_services import issue_fefo, change_lab_lot, _quantity
+from stock_services import approve_delivery, linked_item, issue_fefo, change_lab_lot, _quantity
 from procurement import positive_number
+from stock_alerts import stock_exceptions, LABELS
 
 ops = Blueprint("ops", __name__, url_prefix="/operations")
 
@@ -70,13 +71,16 @@ def request_badge():
         return {}
     query = SupplyRequest.query
     if current_user.role == "technician":
-        query = query.filter(SupplyRequest.user_id==current_user.id, SupplyRequest.lab_id==session.get("lab_id"),
+        query = query.filter(SupplyRequest.user_id==current_user.id,
                              SupplyRequest.sent>SupplyRequest.confirmed)
     elif current_user.role == "admin":
         query = query.filter(SupplyRequest.stage!="Closed")
     else:
         query = query.filter_by(stage="Stores" if current_user.role=="stock_staff" else "Procurement")
-    return {"request_badge":query.count()}
+    count = query.count()
+    if current_user.role == "stock_staff":
+        count += len(stock_exceptions()["alerts"])
+    return {"request_badge": count}
 
 
 @ops.get("/requests")
@@ -90,7 +94,19 @@ def requests():
                           joinedload(SupplyRequest.requester), selectinload(SupplyRequest.events).joinedload(RequestEvent.user))
             .order_by(SupplyRequest.id.desc()).paginate(per_page=25, error_out=False))
     catalog = StockCatalogItem.query.filter_by(is_active=True).order_by(StockCatalogItem.name).all() if current_user.role == "technician" else []
-    return render_template("requests.html", page=page, catalog=catalog)
+    options = {}
+    if current_user.role == "technician":
+        for row in page.items:
+            if row.sent > row.confirmed and any(not line.receipt_id for line in row.dispatches):
+                target = linked_item(row.item, row.lab_id)
+                if target:
+                    options[row.id] = {"target": target}
+                else:
+                    options[row.id] = {"choices": (Item.query.with_entities(Item.inventory_id, Item.name, Item.is_archived)
+                                       .filter(Item.lab_id == row.lab_id, Item.category == row.item.category,
+                                               db.func.lower(Item.unit) == row.item.unit.lower(),
+                                               Item.lot_balance.is_(None)).order_by(Item.name).all())}
+    return render_template("requests.html", page=page, catalog=catalog, options=options)
 
 
 @ops.post("/requests")
@@ -118,6 +134,8 @@ def move(key):
         require("technician")
         if row.sent <= row.confirmed:
             abort(409)
+        inventory_id = request.form.get("inventory_id", "")
+        approve_delivery(row, current_user.id, "" if inventory_id == "__new__" else inventory_id)
         row.confirmed = row.sent
         if not row.remaining:
             row.stage = "Closed"
@@ -133,8 +151,7 @@ def move(key):
             amount = positive_number("quantity", 6)
             if amount > row.remaining:
                 raise ValueError("Issue only the outstanding quantity.")
-            issue_fefo(catalog_item_id=row.item_id, destination_lab_id=row.lab_id,
-                       issued_to=row.requester.full_name or row.requester.username, quantity=amount,
+            issue_fefo(supply=row, quantity=amount,
                        reference=f"REQ-{row.id}-{row.version}", actor_id=current_user.id)
             row.sent += amount
             if not row.remaining:
@@ -153,6 +170,14 @@ def alerts():
     require("technician", "stock_staff", "procurement", "admin")
     today = date.today()
     alerts = []
+    other_deliveries = []
+    if role == "technician":
+        other_deliveries = (db.session.query(Lab, db.func.count(SupplyRequest.id))
+                            .join(SupplyRequest, SupplyRequest.lab_id == Lab.id)
+                            .filter(Lab.is_active.is_(True), Lab.id != session.get("lab_id"),
+                                    SupplyRequest.user_id == current_user.id,
+                                    SupplyRequest.sent > SupplyRequest.confirmed)
+                            .group_by(Lab.id).all())
     def add(label, count, endpoint, **params):
         if count:
             alerts.append((label, count, url_for(endpoint, **params)))
@@ -170,13 +195,13 @@ def alerts():
             "service_schedule", status="overdue")
     if role in ("admin", "stock_staff"):
         add("Stocktakes due", CountSession.query.filter(CountSession.status != "Closed", CountSession.due <= today).count(), "ops.counts")
-        add("Expired stock lots", StockLot.query.filter(StockLot.qty_on_hand > 0, StockLot.expiry_date <= today).count(),
-            "stock_inventory", status="expired")
+        for kind, count in stock_exceptions()["summary"].items():
+            add(LABELS[kind], count, "stock_alerts", kind=kind)
         add("Incoming orders", PurchaseOrder.query.filter(PurchaseOrder.status.in_(("Partial","Ordered"))).count(), "stock_receive")
     if role in ("admin", "procurement"):
         add("Supplier orders overdue", PurchaseOrder.query.filter(PurchaseOrder.status.in_(("Partial","Ordered")),
             PurchaseOrder.due < today).count(), "buy.dashboard", view="late")
-    return render_template("operations.html", mode="Notifications", alerts=alerts)
+    return render_template("operations.html", mode="Notifications", alerts=alerts, other_deliveries=other_deliveries)
 
 
 @ops.route("/counts", methods=["GET", "POST"])

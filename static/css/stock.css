@@ -48,6 +48,19 @@
 .store-bar span, .store-bars small { position: absolute; left: 50%; transform: translateX(-50%); }
 .store-bar span { bottom: 100%; font-size: 11px; padding-bottom: 3px; }
 .store-bars small { top: calc(100% + 9px); }
+.daily-bars small { font-size: 10px; }
+.daily-bars > div:is(:hover, :focus) { background: #10877918; }
+.day-detail {
+  display: none; position: absolute; bottom: 100%; z-index: 2;
+  padding: 6px 10px; white-space: nowrap; font-size: 12px;
+  background: var(--store-ink); color: white; border-radius: 6px;
+}
+.daily-bars > div:is(:hover, :focus) .day-detail { display: block; }
+.daily-bars > div:nth-child(-n+10) .day-detail { left: 0; }
+.daily-bars > div:nth-last-child(-n+10) .day-detail { right: 0; }
+@media (max-width: 580px), (min-width: 901px) and (max-width: 1150px) {
+  .daily-bars > div:not(:nth-child(5n+1)) small { display: none; }
+}
 .store-empty { text-align: center; padding: 58px 24px; margin: 20px; border-radius: 10px; background: #f6f9fa; }
 .store-note { margin: -6px 20px 14px; }
 .store-share { display: block; margin: 16px 20px; font-size: 13px; color: var(--store-ink); }
@@ -92,3 +105,7 @@
   .store-lot label, .store-lot .item-control { width: 100%; min-width: 0; }
   .store-lot .store-operation { width: 100%; }
 }
+
+.alert-links { display:flex; flex-wrap:wrap; gap:10px; padding:0 20px 22px; }
+.alert-links a { display:flex; gap:12px; padding:9px 12px; border-radius:8px; background:#edf6f6; color:var(--store-ink); font-size:13px; }
+.alert-links a:hover { text-decoration:underline; }

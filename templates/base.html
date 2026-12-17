@@ -6,7 +6,7 @@
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <title>{% block title %}MSU NPRDC Inventory{% endblock %}</title>
     <link rel="stylesheet" href="{{ url_for('static', filename='css/custom.css') }}">
-    {% if CURRENT_LAB and CURRENT_LAB.code == 'diagnostic' %}
+    {% if not stock_module and not purchasing and CURRENT_LAB and CURRENT_LAB.code == 'diagnostic' %}
     <link rel="stylesheet" href="{{ url_for('static', filename='css/diagnostics.css') }}">
     {% endif %}
     {% if stock_module %}<link rel="stylesheet" href="{{ url_for('static', filename='css/stock.css') }}">{% endif %}
@@ -27,12 +27,12 @@
         <aside class="sidebar {% if stock_module %}stock-sidebar{% endif %}" id="sidebar">
             <div class="brand">
                 <img src="{{ url_for('static', filename='images/nprdc-sidebar-icon.png') }}" alt="MSU NPRDC Logo" class="brand-mark">
-                <div class="brand-text">MSU NPRDC<small>{{ 'Stock Management' if stock_module else 'Purchasing' if current_user.role == 'procurement' else 'Laboratory inventory' }}</small></div>
+                <div class="brand-text">MSU NPRDC<small>{{ 'Stock Management' if stock_module else 'Purchasing' if purchasing else 'Laboratory inventory' }}</small></div>
             </div>
 
             {% if stock_module %}
             {% include "components/stock_nav.html" %}
-            {% elif current_user.role == 'procurement' %}
+            {% elif purchasing %}
             <div class="nav-section">Purchasing</div>
             <a href="{{ url_for('buy.dashboard') }}" class="nav-item {% if request.endpoint.startswith('buy.') %}active{% endif %}">{{ symbol('Procurement') }}Procurement</a>
             {% else %}
@@ -63,7 +63,6 @@
               ('ops.requests','Requisitions',['admin','technician','stock_staff','procurement'],'Transactions'),
               ('ops.balances','Lab stock',['admin','technician'],'Consumable'),
               ('ops.counts','Stocktaking',['admin','stock_staff'],'Workbook review'),
-              ('buy.dashboard','Procurement',['admin'],'Procurement'),
               ('ops.analytics','Analytics',['admin','technician','stock_staff','procurement'],'Dashboard'),
               ('ops.preferences','My workspace',['admin','technician','stock_staff','procurement'],'User Accounts')] %}
             {% if current_user.role in roles %}
@@ -103,8 +102,8 @@
                 <div class="breadcrumb">
                     {% if stock_module %}
                     <a href="{{ url_for('stock_dashboard') }}">Stock Management</a>
-                    {% elif current_user.role == 'procurement' %}
-                    <a href="{{ url_for('staff_portal') }}">Workspace</a>
+                    {% elif purchasing %}
+                    <a href="{{ url_for('lab_selection' if current_user.role == 'admin' else 'staff_portal') }}">Workspace</a>
                     {% else %}
                     <a href="{{ url_for('index') }}">Home</a>
                     {% endif %}
@@ -113,28 +112,31 @@
                 <div class="topbar-spacer"></div>
                 {% if current_user.role in ('admin','technician','procurement','stock_staff') %}
                 <a href="{{ url_for('ops.alerts') }}" class="ops-bell" aria-label="Notifications" title="Notifications">
-                  {% if request_badge %}<span class="request-badge" title="Requisitions">{{ request_badge }}</span>{% endif %}
+                  {% if request_badge %}<span class="request-badge" title="Notifications">{{ request_badge }}</span>{% endif %}
                   <svg class="stock-nav-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 10a7 7 0 0 1 14 0v4l2 3H3l2-3z M10 20q2 3 4 0"/></svg>
                 </a>
                 {% endif %}
-                {% if not stock_module and current_user.role in ('admin', 'technician') and LABS|length > 1 %}
+                {% if current_user.role == 'admin' or (current_user.role == 'technician' and LABS|length > 1) %}
                 <form class="topbar-lab-switch" method="post" action="{{ url_for('select_lab', lab_id=CURRENT_LAB.id) }}">
-                    <label for="topbar-lab-select">Lab</label>
-                    <select id="topbar-lab-select" aria-label="Switch laboratory"
-                        data-select-url="{{ url_for('select_lab', lab_id=0) }}"
-                        onchange="if (this.value) { this.form.action=this.dataset.selectUrl.replace('/0/', '/'+this.value+'/'); this.form.submit(); }">
+                    <label for="topbar-lab-select">Workspace</label>
+                    <select id="topbar-lab-select" aria-label="Switch workspace"
+                        onchange="const option = this.selectedOptions[0]; if (option.dataset.lab) { this.form.action = option.dataset.lab; this.form.submit(); } else { window.location.assign(option.value); }">
                         {% for lab in LABS %}
-                        <option value="{{ lab.id }}" {% if lab.id == CURRENT_LAB.id %}selected{% endif %}
+                        <option value="{{ lab.id }}" data-lab="{{ url_for('select_lab', lab_id=lab.id) }}" {% if not stock_module and not purchasing and lab.id == CURRENT_LAB.id %}selected{% endif %}
                             {% if lab.code == 'radiology' %}disabled{% endif %}>
                             {{ lab.name }}{% if lab.code == 'radiology' %} — Under development{% endif %}
                         </option>
                         {% endfor %}
+                        {% if current_user.role == 'admin' %}
+                        <option value="{{ url_for('stock_dashboard') }}" {% if stock_module %}selected{% endif %}>Stock Dashboard</option>
+                        <option value="{{ url_for('buy.dashboard') }}" {% if purchasing %}selected{% endif %}>Procurement Dashboard</option>
+                        <option value="{{ url_for('lab_selection') }}">All workspaces</option>
+                        {% endif %}
                     </select>
                     <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
                 </form>
                 {% endif %}
                 <div class="topbar-search">
-                    {% set purchasing = current_user.role == 'procurement' or request.blueprint == 'buy' %}
                     <form method="get" action="{{ url_for('stock_inventory') if stock_module else (url_for('buy.dashboard') if purchasing else url_for('inventory_search')) }}">
                         <button type="submit" aria-label="Search">{{ symbol('Search') }}</button>
                         <input type="search" name="q" aria-label="Search inventory" placeholder="{{ 'Search stock or SKU' if stock_module else ('Search orders or suppliers' if purchasing else 'Search all sections') }}"

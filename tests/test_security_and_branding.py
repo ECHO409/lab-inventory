@@ -80,7 +80,7 @@ class SecurityAndBrandingTests(unittest.TestCase):
             self.assertIn("National Pathology Research and Diagnostic Centre", text)
             self.assertIn("MSU NPRDC", text)
 
-    def test_admin_lands_on_branded_three_lab_selection_without_staff_cards(self):
+    def test_admin_can_switch_between_labs_stock_and_procurement(self):
         with self.app.test_client() as client:
             response = client.post(
                 "/login",
@@ -96,14 +96,21 @@ class SecurityAndBrandingTests(unittest.TestCase):
                 self.assertIn(focus, page)
             self.assertIn("images/nprdc-logo.png", page)
             self.assertNotIn("NexusLIMS", page)
-            self.assertNotIn('class="lab-card lab-card-stock"', page)
-            self.assertNotIn("Cross-Lab Stock", page)
-            self.assertNotIn("Procurement", page)
+            for name, path in (("Stock", "/stock-dashboard"), ("Procurement", "/procurement/")):
+                self.assertIn(f"{name} Dashboard", page)
+                self.assertIn(f'href="{path}"', page)
+                html = client.get(path).text
+                self.assertIn(f'value="{path}" selected', html)
+                self.assertNotIn("Service Schedule", html)
             with self.app.app_context():
                 research_id = Lab.query.filter_by(code="research").one().id
                 diagnostic_id = Lab.query.filter_by(code="diagnostic").one().id
-            client.post(f"/lab/{research_id}/select")
+            for path in ("/stock-dashboard", "/procurement/"):
+                response = client.post(f"/lab/{research_id}/select", headers={"Referer": "http://localhost" + path})
+                self.assertEqual(response.location, "/")
             switcher = client.get("/").get_data(as_text=True)
+            self.assertIn("Stock Dashboard", switcher)
+            self.assertIn("Procurement Dashboard", switcher)
             self.assertIn('value="%s"' % diagnostic_id, switcher)
             diagnostic_option = switcher.split('value="%s"' % diagnostic_id, 1)[1].split("</option>", 1)[0]
             self.assertNotIn("disabled", diagnostic_option)
@@ -116,12 +123,39 @@ class SecurityAndBrandingTests(unittest.TestCase):
             html = dashboard.get_data(as_text=True)
             self.assertIn("Central store", html)
             self.assertIn("Back to main menu", html)
-            self.assertNotIn("topbar-lab-select", html)
+            self.assertIn("topbar-lab-select", html)
             self.assertNotIn("Service Schedule", html)
+
+    def test_monthly_stock_analysis(self):
+        from datetime import datetime
+        from models import StockCatalogItem, StockLocation, StockLot, StockLedger
+        with self.app.test_client() as client:
+            self._login_admin(client)
+            with self.app.app_context():
+                lab = Lab.query.filter_by(code="research").one()
+                actor = User.query.filter_by(username=self.admin_user).one()
+                lot = StockLot(catalog_item=StockCatalogItem(name="Gloves", sku="G-01", category="Consumable"),
+                               location=StockLocation(name="Store"), lot_number="G1", qty_on_hand=10)
+                lab_id = lab.id
+                for when, qty in [(datetime(2024, 1, 31, 23, 59), 1), (datetime(2024, 2, 1), 2),
+                                  (datetime(2024, 2, 29, 23, 59), 4), (datetime(2024, 3, 1), 8)]:
+                    db.session.add(StockLedger(lot=lot, action_type="ISSUE", qty_delta=-qty,
+                                               destination_lab_id=lab_id, performed_by_id=actor.id,
+                                               created_at=when))
+                db.session.commit()
+            path = "/stock-dashboard?period=month&month=2024-02"
+            html = client.get(path + "&unit=each").get_data(as_text=True)
+            self.assertEqual(html.count('class="day-detail"'), 29)
+            self.assertIn("Issued 6</span>", html)
+            self.assertIn("29 February 2024, Received 0, Issued 4", html)
+            self.assertIn("2 entries", html)
+            self.assertIn("No movements in February 2024", client.get(f"{path}&lab_id={lab_id}").text)
+            self.assertIn("the last six months", client.get("/stock-dashboard").text)
 
     def test_stock_module_navigation_and_receipts(self):
         from models import StockCatalogItem, StockLocation
-        from stock_services import record_receipt, issue_fefo
+        from stock_services import record_receipt, issue_fefo, approve_delivery
+        from models import SupplyRequest
         with self.app.test_client() as client:
             self._login_admin(client)
             with self.app.app_context():
@@ -135,8 +169,11 @@ class SecurityAndBrandingTests(unittest.TestCase):
                                quantity=12, supplier="Test supplier", delivery_note="R1",
                                lot_number="L1", expiry_date=None, actor_id=actor.id)
                 db.session.flush()
-                issue_fefo(catalog_item_id=product.id, destination_lab_id=lab.id,
-                           issued_to="Test lab", quantity=12, reference="I1", actor_id=actor.id)
+                supply = SupplyRequest(item_id=product.id, lab_id=lab.id, requester=actor, quantity=12, sent=12)
+                db.session.add(supply)
+                issue_fefo(supply=supply, quantity=12, reference="I1", actor_id=actor.id)
+                db.session.flush()
+                approve_delivery(supply, actor.id)
                 db.session.commit()
                 lab_id = lab.id
                 lot_id = next(lot.id for lot in product.lots if lot.location.lab_id == lab.id)
@@ -159,7 +196,7 @@ class SecurityAndBrandingTests(unittest.TestCase):
                     html = response.get_data(as_text=True)
                     self.assertIn(expected, html)
                     self.assertIn("Back to main menu", html)
-                    self.assertNotIn("topbar-lab-select", html)
+                    self.assertIn("topbar-lab-select", html)
                     self.assertNotIn("Service Schedule", html)
             with client.session_transaction() as session:
                 self.assertEqual(session.get("lab_id"), lab_id)

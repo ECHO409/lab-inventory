@@ -25,9 +25,10 @@ from auth import auth_bp, role_required
 from services import import_workbook, export_native, export_sop
 from stock_services import (StockOperationError, change_lab_lot, issue_fefo,
                             mark_expired_lots, record_receipt)
-from procurement import buy, apply_receipt
+from procurement import buy, apply_receipt, positive_number
 from operations import ops
-from models import Submission
+from stock_alerts import stock_exceptions
+from models import Submission, LabProduct, SupplyRequest, RequestEvent
 from sqlalchemy.exc import IntegrityError
 from uuid import uuid4
 
@@ -173,12 +174,17 @@ def create_app(config_overrides=None):
                 "stock_receive", "stock_issue", "stock_availability", "stock_lot_action",
                 "stock_lacking", "stock_code_lookup", "stock_product_draft",
                 "stock_history", "stock_suppliers",
-                "staff_portal",
+                "staff_portal", "stock_alerts",
             }
             if request.endpoint in stock_endpoints:
                 return None
             abort(403)
-        if request.endpoint == "lab_selection":
+        if request.endpoint in {"lab_selection", "select_lab"}:
+            return None
+        if current_user.role == "admin" and (
+            request.blueprint == "buy" or
+            ((request.endpoint or "").startswith("stock_") and request.endpoint != "stock_review")
+        ):
             return None
         if not session.get("lab_id"):
             return redirect(url_for("lab_selection"))
@@ -200,6 +206,7 @@ def create_app(config_overrides=None):
         endpoint = request.endpoint or ""
         stock_module = (endpoint.startswith("stock_") and endpoint != "stock_review") or current_user.is_authenticated and current_user.role == "stock_staff"
         return {"CATEGORIES": CATEGORIES, "LOCATIONS": LOCATIONS,
+                "purchasing": request.blueprint == "buy" or (current_user.is_authenticated and current_user.role == "procurement"),
                 "stock_sidebar_lacking_count": stock_sidebar_lacking_count,
                 "stock_module": stock_module}
 
@@ -632,7 +639,7 @@ def migrate_legacy_stock_data():
     legacy_items = Item.query.order_by(Item.id).all()
     pending = []
     for item in legacy_items:
-        if StockCatalogItem.query.filter_by(legacy_item_id=item.id).first():
+        if item.lot_balance is not None:
             continue
         if not item.lab_id:
             raise ValueError(f"Legacy item {item.inventory_id} has no laboratory assignment.")
@@ -883,10 +890,9 @@ def register_routes(app):
             return redirect(request.referrer or url_for("index"))
         session["lab_id"] = lab.id
         flash(f"Switched to {lab.name}.", "success")
-        referrer = request.referrer or ""
-        if "/lab-selection" in referrer:
-            return redirect(url_for("index"))
-        return redirect(referrer or url_for("index"))
+        if request.form.get("open") == "receipts" and current_user.role == "technician":
+            return redirect(url_for("ops.requests", stage="open"))
+        return redirect(url_for("index"))
 
     @app.route("/health")
     def health():
@@ -913,7 +919,9 @@ def register_routes(app):
         if q:
             linked = db.session.query(StockCatalogItem.legacy_item_id).filter(
                 db.or_(StockCatalogItem.barcode == q, StockCatalogItem.sku == q))
-            query = query.filter(db.or_(Item.id.in_(linked), *(field.icontains(q, autoescape=True)
+            additional = db.session.query(LabProduct.item_id).join(StockCatalogItem).filter(
+                db.or_(StockCatalogItem.barcode == q, StockCatalogItem.sku == q))
+            query = query.filter(db.or_(Item.id.in_(linked), Item.id.in_(additional), *(field.icontains(q, autoescape=True)
                     for field in (Item.name, Item.inventory_id, Item.lot_serial, Item.location))))
         results = (query.options(defer(Item.sds_file_data), selectinload(Item.transactions))
                    .order_by(Item.category, Item.name, Item.id)
@@ -1133,6 +1141,22 @@ def register_routes(app):
             categories=CATEGORIES,
         )
 
+    @app.get("/stock/alerts")
+    @role_required("stock_staff", "admin")
+    def stock_alerts():
+        data = stock_exceptions()
+        lab = request.args.get("lab_id", type=int)
+        kind = request.args.get("kind", "")
+        query = request.args.get("q", "").strip().casefold()
+        rows = [a for a in data["alerts"] if (lab is None or a["lab_id"] == lab)
+                and (not kind or a["kind"] == kind)
+                and (not query or any(query in (a[field] or "").casefold()
+                                      for field in ("name", "code", "sku", "batch")))]
+        page = max(1, request.args.get("page", 1, type=int))
+        return render_template("stock_alerts.html", rows=rows[(page-1)*50:page*50], total=len(rows),
+                               page=page, lab=lab, kind=kind, q=query, today=date.today(),
+                               locations=data["labs"], labels=data["labels"])
+
     @app.route("/stock-dashboard")
     @role_required("admin", "stock_staff")
     def stock_dashboard():
@@ -1141,12 +1165,27 @@ def register_routes(app):
         labs = Lab.query.filter_by(is_active=True).order_by(Lab.sort_order, Lab.name).all()
         today = date.today()
         month_start = today.replace(day=1)
-        chart_months = []
-        for offset in range(5, -1, -1):
-            month_index = month_start.year * 12 + month_start.month - 1 - offset
-            year, month = divmod(month_index, 12)
-            chart_months.append(date(year, month + 1, 1))
-        since = chart_months[0]
+        daily = request.args.get("period") == "month"
+        if daily:
+            try:
+                since = datetime.strptime(request.args.get("month", ""), "%Y-%m").date()
+            except ValueError:
+                since = month_start
+            since = min(since, month_start)
+            until = (since + timedelta(days=32)).replace(day=1)
+            dates = [since + timedelta(days=i) for i in range((until - since).days)]
+            period_label = since.strftime("%B %Y")
+        else:
+            dates = []
+            for offset in range(5, -1, -1):
+                year, month = divmod(month_start.year * 12 + month_start.month - 1 - offset, 12)
+                dates.append(date(year, month + 1, 1))
+            since = dates[0]
+            until = (month_start + timedelta(days=32)).replace(day=1)
+            period_label = "the last six months"
+        since_dt = datetime.combine(since, datetime.min.time())
+        until_dt = datetime.combine(until, datetime.min.time())
+        movement_window = (StockLedger.created_at >= since_dt, StockLedger.created_at < until_dt)
         selected_lab_id = request.args.get("lab_id", type=int)
         lab_ids = {lab.id for lab in labs}
         if selected_lab_id not in lab_ids:
@@ -1156,43 +1195,15 @@ def register_routes(app):
         selected_unit = request.args.get("unit", "count")
         if selected_unit != "count" and selected_unit not in units:
             selected_unit = "count"
-        rows = []
-        for lab in labs:
-            settings = (LabStockSetting.query.join(StockCatalogItem, LabStockSetting.catalog_item_id == StockCatalogItem.id)
-                        .filter(LabStockSetting.lab_id == lab.id, StockCatalogItem.is_active.is_(True)).all())
-            low = out = 0
-            for setting in settings:
-                balance = lab_balance(setting.catalog_item_id, lab.id)
-                if balance <= 0:
-                    out += 1
-                elif setting.min_stock_threshold > 0 and balance < setting.min_stock_threshold:
-                    low += 1
-            lab_lots = (StockLot.query.join(StockLocation)
-                        .filter(StockLocation.lab_id == lab.id, StockLot.qty_on_hand > 0).all())
-            near_expiry = len({lot.catalog_item_id for lot in lab_lots if lot.status == "ACTIVE" and lot.expiry_date
-                               and today < lot.expiry_date <= today + timedelta(days=30)})
-            expired = len({lot.catalog_item_id for lot in lab_lots if lot.expiry_date and lot.expiry_date <= today})
-            tracked_items = {setting.catalog_item_id for setting in settings}
-            tracked_items.update(lot.catalog_item_id for lot in lab_lots)
-            rows.append({
-                "lab": lab,
-                "total": len(tracked_items),
-                "low": low,
-                "out": out,
-                "expired": expired,
-                "expiring": near_expiry,
-            })
-        all_lots = StockLot.query.filter(StockLot.qty_on_hand > 0).all()
-        expiry_keys = {(lot.catalog_item_id, lot.location.lab_id) for lot in all_lots
-                       if lot.expiry_date and lot.expiry_date <= today}
-        near_expiry_keys = {(lot.catalog_item_id, lot.location.lab_id) for lot in all_lots
-                            if lot.status == "ACTIVE" and lot.expiry_date
-                            and today < lot.expiry_date <= today + timedelta(days=30)}
-        monthly = {month.strftime("%Y-%m"): {"month": month.strftime("%b"), "received": 0.0, "issued": 0.0}
-                   for month in chart_months}
+        exceptions = stock_exceptions()
+        rows = [dict(lab=lab, total=exceptions["totals"][lab.id], counts=exceptions["counts"][lab.id])
+                for lab in labs]
+        central = exceptions["counts"][0]
+        buckets = {day: {"label": day.day if daily else day.strftime("%b"), "received": 0.0, "issued": 0.0}
+                   for day in dates}
         ledger = (StockLedger.query.join(StockLot, StockLedger.lot_id == StockLot.id)
                   .join(StockCatalogItem, StockLot.catalog_item_id == StockCatalogItem.id)
-                  .filter(StockLedger.created_at >= datetime.combine(since, datetime.min.time())))
+                  .filter(*movement_window))
         if selected_unit != "count":
             ledger = ledger.filter(StockCatalogItem.unit == selected_unit)
         if selected_lab_id:
@@ -1201,26 +1212,21 @@ def register_routes(app):
         else:
             received_actions, issued_actions = {"RECEIVE"}, {"ISSUE"}
         for entry in ledger.all():
-            bucket = monthly.get(entry.created_at.strftime("%Y-%m"))
-            if bucket is None:
-                continue
+            day = entry.created_at.date()
+            bucket = buckets[day if daily else day.replace(day=1)]
             if entry.action_type in received_actions:
                 bucket["received"] += abs(entry.qty_delta) if selected_unit != "count" else 1
             if entry.action_type in issued_actions:
                 bucket["issued"] += abs(entry.qty_delta) if selected_unit != "count" else 1
-        trend = list(monthly.values())
+        trend = list(buckets.values())
         chart_max = max([entry["received"] for entry in trend] + [entry["issued"] for entry in trend] + [1])
         chart_max = max(5, ((int(chart_max) + 4) // 5) * 5)
-        def chart_points(field):
-            return " ".join(f"{55 + index * 155},{164 - (entry[field] / chart_max) * 120:.1f}"
-                            for index, entry in enumerate(trend))
-        since_dt = datetime.combine(since, datetime.min.time())
         recent = (StockLedger.query.options(selectinload(StockLedger.lot).joinedload(StockLot.catalog_item),
                                             selectinload(StockLedger.lot).joinedload(StockLot.location).joinedload(StockLocation.lab),
                                             selectinload(StockLedger.performed_by), selectinload(StockLedger.destination_lab))
                   .order_by(StockLedger.created_at.desc(), StockLedger.id.desc()).limit(10).all())
         issue_rows = (db.session.query(StockLedger.destination_lab_id, db.func.count(StockLedger.id))
-                      .filter(StockLedger.action_type == "ISSUE", StockLedger.created_at >= since_dt,
+                      .filter(StockLedger.action_type == "ISSUE", *movement_window,
                               StockLedger.destination_lab_id.is_not(None))
                       .group_by(StockLedger.destination_lab_id).all())
         distribution_by_lab = dict(issue_rows)
@@ -1236,12 +1242,10 @@ def register_routes(app):
         return render_template(
             "stock_dashboard.html", lab_rows=rows, trend=trend,
             total_items=StockCatalogItem.query.filter_by(is_active=True).count(),
-            total_low=sum(row["low"] for row in rows),
-            total_expired=len(expiry_keys),
-            total_expiring=len(near_expiry_keys),
-            total_out=sum(row["out"] for row in rows),
-            chart_max=chart_max, received_points=chart_points("received"),
-            issued_points=chart_points("issued"), labs=labs,
+            summary=exceptions["summary"], labels=exceptions["labels"],
+            total_expired=central["expired"], total_expiring=central["expiring"], total_out=central["out"],
+            chart_max=chart_max, labs=labs, daily=daily, period_label=period_label,
+            selected_month=since.isoformat()[:7], current_month=month_start.isoformat()[:7],
             selected_lab_id=selected_lab_id,
             units=units, selected_unit=selected_unit,
             recent=recent, distribution=distribution, issue_count=issue_count, available=available,
@@ -1692,7 +1696,7 @@ def register_routes(app):
     @role_required("admin", "stock_staff")
     def stock_issue():
         catalog = StockCatalogItem.query.filter_by(is_active=True).order_by(StockCatalogItem.name).all()
-        labs = Lab.query.filter_by(is_active=True).order_by(Lab.sort_order, Lab.name).all()
+        labs = Lab.query.filter_by(is_active=True).filter(Lab.code != "radiology").order_by(Lab.sort_order, Lab.name).all()
         selected_item_id = request.values.get("catalog_item_id", type=int)
         if selected_item_id not in {item.id for item in catalog}:
             selected_item_id = None
@@ -1704,27 +1708,33 @@ def register_routes(app):
             requested_quantity = None
         if request.method == "POST":
             try:
-                issue_rows = issue_fefo(
-                    catalog_item_id=request.form.get("catalog_item_id", type=int),
-                    destination_lab_id=request.form.get("destination_lab_id", type=int),
-                    issued_to=request.form.get("issued_to"),
-                    quantity=request.form.get("quantity", type=float),
-                    reference=request.form.get("reference"), actor_id=current_user.id,
-                )
+                technician = User.query.filter_by(id=request.form.get("technician_id", type=int),
+                                                  role="technician", is_active=True).first()
+                if not technician or not selected_item_id or not selected_lab_id:
+                    raise ValueError("Select a product, laboratory and receiving technician.")
+                amount = positive_number("quantity", 6)
+                supply = SupplyRequest(item_id=selected_item_id, lab_id=selected_lab_id, requester=technician,
+                                       quantity=amount, sent=amount, stage="Awaiting receipt")
+                db.session.add(supply)
+                issue_rows = issue_fefo(supply=supply, quantity=amount, reference=request.form.get("reference"),
+                                        actor_id=current_user.id)
+                db.session.add(RequestEvent(supply=supply, user_id=current_user.id,
+                                            note=f"Direct issue {issue_rows[0].reference} awaiting receipt"))
                 db.session.flush()
                 for entry in issue_rows:
                     log_audit("STOCK_ISSUE", "StockLedger", entry.id,
                               after={"lot_id": entry.lot_id, "qty_delta": entry.qty_delta})
                 db.session.commit()
-                flash(f"Issued stock using {len(issue_rows) // 2} FEFO lot allocation(s).", "success")
-                return redirect(url_for("stock_inventory", lab_id=request.form.get("destination_lab_id", type=int)))
+                flash(f"REQ-{supply.id} dispatched. Awaiting technician approval.", "success")
+                return redirect(url_for("ops.requests", stage="open"))
             except (StockOperationError, ValueError, TypeError) as exc:
                 db.session.rollback()
                 flash(str(exc) or "Check the issue details.", "error")
             except SQLAlchemyError:
                 db.session.rollback()
                 flash("The stock issue could not be saved safely. Refresh and try again.", "error")
-        return render_template("stock_issue.html", catalog=catalog, labs=labs,
+        technicians = User.query.filter_by(role="technician", is_active=True).order_by(User.username).all()
+        return render_template("stock_issue.html", catalog=catalog, labs=labs, technicians=technicians,
                                selected_item_id=selected_item_id, selected_lab_id=selected_lab_id,
                                requested_quantity=requested_quantity)
 
