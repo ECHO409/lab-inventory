@@ -184,6 +184,10 @@ def create_app(config_overrides=None):
                 connection.execute(db.text(
                     "ALTER TABLE items ADD COLUMN created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP"
                 ))
+            if "updated_at" not in existing_columns:
+                connection.execute(db.text(
+                    "ALTER TABLE items ADD COLUMN updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP"
+                ))
             if "lab_id" not in existing_area_columns:
                 connection.execute(db.text("ALTER TABLE areas ADD COLUMN lab_id INTEGER"))
             if "sds_url" not in existing_columns:

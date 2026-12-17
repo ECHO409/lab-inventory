@@ -548,7 +548,7 @@ def export_sop(lab_id=None):
             "Expiry Status (auto)": i.expiry_status,
             "Service Status (auto)": i.service_status,
             "Current Value (auto)": i.current_value,
-            "Last Updated": i.created_at.strftime("%Y-%m-%d %H:%M") if i.created_at else "",
+            "Last Updated": i.updated_at.strftime("%Y-%m-%d %H:%M") if i.updated_at else "",
         })
 
     master_df = pd.DataFrame(master_rows, columns=SOP_MASTER_HEADERS)
