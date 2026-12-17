@@ -43,8 +43,6 @@
             {% if current_user.role == 'admin' %}<a href="{{ url_for('import_page') }}" class="nav-item {% if request.endpoint == 'import_page' %}active{% endif %}">Import</a>{% endif %}
             <a href="{{ url_for('export_page') }}" class="nav-item {% if request.endpoint == 'export_page' %}active{% endif %}">Export</a>
             {% if current_user.role == 'admin' %}
-            <a href="{{ url_for('stock_dashboard') }}" class="nav-item">Stock Management</a>
-            <a href="{{ url_for('buy.dashboard') }}" class="nav-item {% if request.endpoint.startswith('buy.') %}active{% endif %}">Procurement</a>
             <a href="{{ url_for('users') }}" class="nav-item {% if request.endpoint == 'users' %}active{% endif %}">User Accounts</a>
             {% endif %}
             {% endif %}

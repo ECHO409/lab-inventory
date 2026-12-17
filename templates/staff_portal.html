@@ -1,0 +1,25 @@
+{% extends "base.html" %}
+{% block title %}Workspaces | MSU NPRDC{% endblock %}
+{% block breadcrumb %}<span class="sep">/</span><span>Workspaces</span>{% endblock %}
+{% block content %}
+<div class="page-header">
+    <div><h1 class="page-title">Your workspace</h1><div class="page-sub">Open the tools assigned to your role.</div></div>
+</div>
+<section class="staff-workspace-grid" aria-label="Available workspaces">
+    {% if current_user.role == 'stock_staff' %}
+    <a class="card card-pad staff-workspace-card" href="{{ url_for('stock_dashboard') }}">
+        <span class="staff-workspace-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M12 2 2 7v10l10 5 10-5V7L12 2ZM2 7l10 5 10-5M12 12v10M7 4.5l10 5V14"/></svg></span>
+        <h2>Stock Management</h2>
+        <p>Receive deliveries, issue stock to laboratories, review stock levels and record transactions.</p>
+        <span class="staff-workspace-action">Open Stock Management <span aria-hidden="true">&#8594;</span></span>
+    </a>
+    {% elif current_user.role == 'procurement' %}
+    <a class="card card-pad staff-workspace-card" href="{{ url_for('buy.dashboard') }}">
+        <span class="staff-workspace-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M3 3h2l2.2 11.2a2 2 0 0 0 2 1.6h8.9a2 2 0 0 0 2-1.6L22 8H6M10 21h.01M18 21h.01M9 11h9m-4.5-4.5V16"/></svg></span>
+        <h2>Procurement</h2>
+        <p>Review laboratory needs, submit purchase requests and track incoming orders.</p>
+        <span class="staff-workspace-action">Open Procurement <span aria-hidden="true">&#8594;</span></span>
+    </a>
+    {% endif %}
+</section>
+{% endblock %}

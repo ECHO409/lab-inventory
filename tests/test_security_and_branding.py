@@ -80,7 +80,7 @@ class SecurityAndBrandingTests(unittest.TestCase):
             self.assertIn("National Pathology Research and Diagnostic Centre", text)
             self.assertIn("MSU NPRDC", text)
 
-    def test_admin_lands_on_branded_three_lab_selection(self):
+    def test_admin_lands_on_branded_three_lab_selection_without_staff_cards(self):
         with self.app.test_client() as client:
             response = client.post(
                 "/login",
@@ -96,7 +96,9 @@ class SecurityAndBrandingTests(unittest.TestCase):
                 self.assertIn(focus, page)
             self.assertIn("images/nprdc-logo.png", page)
             self.assertNotIn("NexusLIMS", page)
-            self.assertIn('class="lab-card lab-card-stock"', page)
+            self.assertNotIn('class="lab-card lab-card-stock"', page)
+            self.assertNotIn("Cross-Lab Stock", page)
+            self.assertNotIn("Procurement", page)
             with self.app.app_context():
                 research_id = Lab.query.filter_by(code="research").one().id
             client.post(f"/lab/{research_id}/select")
@@ -165,7 +167,7 @@ class SecurityAndBrandingTests(unittest.TestCase):
                 self.assertEqual(StockLedger.query.filter_by(reason_code="COUNT_LOSS").count(), 1)
                 self.assertEqual(StockLedger.query.filter_by(action_type="RETURN").count(), 1)
 
-    def test_stock_staff_see_only_stock_module(self):
+    def test_stock_staff_land_on_stock_workspace_card(self):
         with self.app.app_context():
             officer = User(username="officer", role="stock_staff", full_name="Store Officer")
             officer.set_password("StrongPass!123")
@@ -174,13 +176,32 @@ class SecurityAndBrandingTests(unittest.TestCase):
         with self.app.test_client() as client:
             response = client.post("/login", data={"username": "officer", "password": "StrongPass!123"},
                                    follow_redirects=True)
-            self.assertEqual(response.request.path, "/stock-dashboard")
-            self.assertIn("Stock officer", response.get_data(as_text=True))
-            self.assertNotIn("Back to main menu", response.get_data(as_text=True))
+            self.assertEqual(response.request.path, "/staff-portal")
+            page = response.get_data(as_text=True)
+            self.assertIn("Stock Management", page)
+            self.assertIn("Open Stock Management", page)
+            self.assertNotIn("Procurement", page)
+            self.assertEqual(client.get("/stock-dashboard").status_code, 200)
             self.assertEqual(client.get("/stock/history").status_code, 200)
             self.assertEqual(client.get("/stock/suppliers").status_code, 200)
             self.assertEqual(client.get("/stock/catalog/new").status_code, 403)
             self.assertEqual(client.get("/lab-selection").status_code, 403)
+
+    def test_procurement_staff_land_on_procurement_workspace_card(self):
+        with self.app.app_context():
+            officer = User(username="buyer", role="procurement", full_name="Buyer")
+            officer.set_password("StrongPass!123")
+            db.session.add(officer)
+            db.session.commit()
+        with self.app.test_client() as client:
+            response = client.post("/login", data={"username": "buyer", "password": "StrongPass!123"},
+                                   follow_redirects=True)
+            self.assertEqual(response.request.path, "/staff-portal")
+            page = response.get_data(as_text=True)
+            self.assertIn("Procurement", page)
+            self.assertIn("Open Procurement", page)
+            self.assertNotIn("Stock Management", page)
+            self.assertEqual(client.get("/procurement/").status_code, 200)
 
     def test_technician_lab_selection_hides_cross_lab_stock(self):
         with self.app.test_client() as client:

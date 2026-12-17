@@ -75,7 +75,7 @@ def create_app(config_overrides=None):
             return None
 
         if current_user.role == "procurement":
-            if request.endpoint == "buy.dashboard" or request.endpoint in {"buy.create", "buy.update"}:
+            if request.endpoint == "staff_portal" or request.endpoint == "buy.dashboard" or request.endpoint in {"buy.create", "buy.update"}:
                 return None
             abort(403)
 
@@ -98,6 +98,7 @@ def create_app(config_overrides=None):
                 "stock_receive", "stock_issue", "stock_availability", "stock_lot_action",
                 "stock_lacking", "stock_code_lookup", "stock_product_draft",
                 "stock_history", "stock_suppliers",
+                "staff_portal",
             }
             if request.endpoint in stock_endpoints:
                 return None
@@ -816,6 +817,13 @@ def register_routes(app):
             db.session.rollback()
             return {"status": "unavailable", "service": "lab-inventory"}, 503
         return {"status": "ok", "service": "lab-inventory"}, 200
+
+    @app.route("/staff-portal")
+    @login_required
+    def staff_portal():
+        if current_user.role not in {"stock_staff", "procurement"}:
+            abort(403)
+        return render_template("staff_portal.html")
 
     def sync_archive_status(item):
         db.session.flush()

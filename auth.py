@@ -48,9 +48,9 @@ def _log(user, action, entity_type=None, entity_id=None):
 def login():
     if current_user.is_authenticated:
         if current_user.role == "procurement":
-            return redirect(url_for("buy.dashboard"))
+            return redirect(url_for("staff_portal"))
         if current_user.role == "stock_staff":
-            return redirect(url_for("stock_dashboard"))
+            return redirect(url_for("staff_portal"))
         if current_user.role in {"admin", "technician"}:
             session.pop("lab_id", None)
             return redirect(url_for("lab_selection"))
@@ -68,7 +68,10 @@ def login():
             next_url = _safe_next_url(request.args.get("next"))
             if user.role == "procurement":
                 session.pop("lab_id", None)
-                return redirect(url_for("buy.dashboard"))
+                return redirect(url_for("staff_portal"))
+            if user.role == "stock_staff":
+                session.pop("lab_id", None)
+                return redirect(url_for("staff_portal"))
             if user.role in {"admin", "technician"}:
                 session.pop("lab_id", None)
                 return redirect(url_for("lab_selection"))
