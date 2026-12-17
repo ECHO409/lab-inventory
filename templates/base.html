@@ -93,8 +93,8 @@
                         onchange="if (this.value) { this.form.action=this.dataset.selectUrl.replace('/0/', '/'+this.value+'/'); this.form.submit(); }">
                         {% for lab in LABS %}
                         <option value="{{ lab.id }}" {% if lab.id == CURRENT_LAB.id %}selected{% endif %}
-                            {% if lab.code in ('diagnostic', 'radiology') %}disabled{% endif %}>
-                            {{ lab.name }}{% if lab.code in ('diagnostic', 'radiology') %} — Under development{% endif %}
+                            {% if lab.code == 'radiology' %}disabled{% endif %}>
+                            {{ lab.name }}{% if lab.code == 'radiology' %} — Under development{% endif %}
                         </option>
                         {% endfor %}
                     </select>

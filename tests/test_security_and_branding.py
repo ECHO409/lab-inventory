@@ -101,7 +101,16 @@ class SecurityAndBrandingTests(unittest.TestCase):
             self.assertNotIn("Procurement", page)
             with self.app.app_context():
                 research_id = Lab.query.filter_by(code="research").one().id
+                diagnostic_id = Lab.query.filter_by(code="diagnostic").one().id
             client.post(f"/lab/{research_id}/select")
+            switcher = client.get("/").get_data(as_text=True)
+            self.assertIn('value="%s"' % diagnostic_id, switcher)
+            diagnostic_option = switcher.split('value="%s"' % diagnostic_id, 1)[1].split("</option>", 1)[0]
+            self.assertNotIn("disabled", diagnostic_option)
+            self.assertNotIn("Under development", diagnostic_option)
+            client.post(f"/lab/{diagnostic_id}/select")
+            with client.session_transaction() as session:
+                self.assertEqual(session.get("lab_id"), diagnostic_id)
             dashboard = client.get("/stock-dashboard")
             self.assertEqual(dashboard.status_code, 200)
             html = dashboard.get_data(as_text=True)
