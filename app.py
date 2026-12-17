@@ -273,10 +273,100 @@ def sync_inventory_sds_links(app):
             "brief": "Hazards: Highly flammable; aspiration may be fatal if swallowed; may cause respiratory irritation, drowsiness or dizziness; suspected reproductive harm and organ damage from prolonged or repeated exposure.\nPPE: Gloves, protective clothing and eye/face protection; handle in a fume hood with explosion-proof equipment and avoid breathing vapors.\nStorage: Keep tightly closed in a cool, dry, well-ventilated flammables area away from heat, sparks, flames and strong oxidizers. Ground equipment and control static.\nFirst aid: Eyes/skin: rinse with plenty of water for at least 15 minutes. Inhalation: move to fresh air and get medical attention. Swallowing: do not induce vomiting; call a poison center or doctor immediately because of aspiration hazard.\nSpill/fire: Remove ignition sources, ventilate, prevent static discharge, absorb with inert material using spark-proof tools and keep out of drains. Use water spray, CO2, dry chemical or alcohol-resistant foam; do not use a solid water stream.",
             "revision": date(2026, 1, 21),
         },
+        # Additional reviewed summaries use the named Sigma/Millipore SDS as
+        # their cited source. Confirm the container label and concentration
+        # against the attached supplier PDF before relying on a summary.
+        "2,4,6-tri(2-pyridyl)-s-triazine": {
+            "brief": "Hazards: The cited Sigma SDS does not classify this solid as hazardous under GHS. Avoid breathing dust and unnecessary contact as a routine laboratory precaution.\nPPE: Safety glasses, laboratory coat and gloves; use good ventilation and minimize dust.\nStorage: Keep tightly closed in a cool, dry, well-ventilated place.\nFirst aid: Inhalation: move to fresh air. Skin: wash with soap and water. Eyes: rinse cautiously with water. Ingestion: rinse mouth and seek medical advice if unwell.\nSpill/fire: Avoid dust, collect gently into a closed container, and keep out of drains. Use extinguishing media suitable for the surrounding fire.",
+            "revision": date(2025, 5, 12),
+            "source": "https://www.sigmaaldrich.cn/CN/en/sds/sigma/t1253",
+        },
+        "aluminium chloride": {
+            "brief": "Hazards: Corrosive; causes severe skin burns and serious eye damage. The cited SDS is for anhydrous aluminum chloride; confirm the container is the same form.\nPPE: Chemical-resistant gloves, splash goggles and face protection, and protective clothing; handle in a fume hood.\nStorage: Keep tightly closed and dry in a compatible corrosives area, separated from water, bases and incompatible materials.\nFirst aid: Eyes/skin: immediately flush with plenty of water, remove contaminated clothing and obtain urgent medical attention. Inhalation: move to fresh air and get medical help. Ingestion: rinse mouth; do not induce vomiting; obtain urgent medical help.\nSpill/fire: Isolate, avoid dust and contact, keep dry, collect with compatible dry methods and prevent drain entry. Use media suitable for the surrounding fire; responders need protective equipment.",
+            "revision": date(2026, 7, 15),
+            "source": "https://www.sigmaaldrich.com/US/en/sds/ALDRICH/563919",
+        },
+        "amylase": {
+            "brief": "Hazards: Enzyme dust may cause allergy or asthma symptoms or breathing difficulty if inhaled. Avoid generating or breathing dust.\nPPE: Safety glasses, gloves and lab coat; handle powder in a fume hood or other effective containment. Use suitable respiratory protection if dust cannot be controlled.\nStorage: Keep tightly closed and dry; follow the container label for temperature and storage limits.\nFirst aid: Inhalation: move to fresh air; if breathing is difficult or respiratory symptoms occur, seek urgent medical advice. Skin: remove contaminated clothing and wash with water. Eyes: rinse with plenty of water. Ingestion: rinse mouth and seek medical advice.\nSpill/fire: Avoid raising dust, restrict access, collect carefully into a closed container and prevent drain entry. Fire responders should use self-contained breathing apparatus.",
+            "revision": date(2025, 11, 6),
+            "source": "https://www.sigmaaldrich.com/US/en/sds/SIGMA/A6380",
+        },
+        "ascorbic acid": {
+            "brief": "Hazards: Powder may form combustible dust concentrations in air; dispersed dust can create a dust-explosion hazard.\nPPE: Safety glasses, gloves and lab coat; use ventilation and avoid creating or breathing dust.\nStorage: Keep tightly closed and dry, away from ignition sources and incompatible oxidizers.\nFirst aid: Inhalation: move to fresh air. Skin: remove contaminated clothing and rinse with water. Eyes: rinse with plenty of water. Ingestion: give water (up to two glasses) and seek medical advice if unwell.\nSpill/fire: Remove ignition sources, avoid raising dust, collect dry into a closed container and keep out of drains. Use water, foam, CO2 or dry powder for fire; responders should use self-contained breathing apparatus.",
+            "revision": date(2023, 10, 19),
+            "source": "https://www.sigmaaldrich.com/US/en/sds/sial/phr1008",
+        },
+        "beta carotene": {
+            "brief": "Hazards: The cited Sigma SDS does not classify beta-carotene as hazardous under GHS. Avoid creating or inhaling powder dust and use normal laboratory hygiene.\nPPE: Safety glasses, gloves and lab coat; minimize dust and use adequate ventilation.\nStorage: Keep tightly closed in a cool, dry place and protect from light.\nFirst aid: Inhalation: move to fresh air. Skin: wash with water. Eyes: rinse cautiously with water. Ingestion: rinse mouth and seek medical advice if unwell.\nSpill/fire: Avoid dust formation, collect gently into a closed container and prevent drain entry. Use media suitable for the surrounding fire.",
+            "revision": date(2023, 1, 3),
+            "source": "https://www.sigmaaldrich.com/US/en/sds/SIGMA/22040",
+        },
+        "ferric chloride hexahydrate": {
+            "brief": "Hazards: Harmful if swallowed; causes skin irritation and serious eye damage.\nPPE: Chemical-resistant gloves, safety goggles and lab coat; avoid breathing dust and use adequate ventilation.\nStorage: Keep tightly closed in a dry, well-ventilated place, away from incompatible bases and reactive materials.\nFirst aid: Eyes: rinse cautiously with water for several minutes and obtain urgent medical attention. Skin: remove contaminated clothing and wash with water. Inhalation: move to fresh air. Ingestion: rinse mouth and contact a poison center or physician.\nSpill/fire: Avoid dust, collect carefully into a closed container and prevent release to drains. Use media suitable for the surrounding fire.",
+            "revision": date(2025, 5, 5),
+            "source": "https://www.sigmaaldrich.com/US/en/sds/SIGALD/F2877",
+        },
+        "ferrous sulphate": {
+            "brief": "Hazards: Harmful if swallowed; may irritate skin and eyes. The cited Sigma SDS identifies ferrous sulfate heptahydrate; check the container for hydration state and use its supplier SDS if it differs.\nPPE: Safety glasses, gloves and lab coat; avoid breathing dust and wash after handling.\nStorage: Keep tightly closed in a dry place.\nFirst aid: Eyes: rinse cautiously with water. Skin: wash with water. Inhalation: move to fresh air. Ingestion: rinse mouth and contact a poison center or physician.\nSpill/fire: Avoid raising dust, collect into a closed container and prevent release to drains. Use media suitable for the surrounding fire.",
+            "revision": date(2024, 8, 5),
+            "source": "https://www.sigmaaldrich.com/US/en/sds/SIAL/PHR1483",
+        },
+        "k2s2o8": {
+            "brief": "Hazards: Oxidizing solid; may intensify fire. Harmful if swallowed and may irritate skin and eyes; may cause skin or respiratory sensitization and respiratory irritation. Keep away from combustible materials.\nPPE: Safety goggles, gloves and lab coat; avoid dust and use effective ventilation.\nStorage: Keep tightly closed and dry, segregated from combustible and reducing materials.\nFirst aid: Inhalation: move to fresh air and seek medical advice if symptoms occur. Skin: wash with plenty of water. Eyes: rinse cautiously with water for several minutes. Ingestion: rinse mouth and call a poison center or physician.\nSpill/fire: Keep combustibles away, avoid dust, collect without mixing with other materials and prevent drain entry. Use water for fire; responders should wear protective equipment.",
+            "revision": date(2026, 8, 7),
+            "source": "https://www.sigmaaldrich.com/US/en/sds/SIGALD/216224",
+        },
+        "linalool": {
+            "brief": "Hazards: Combustible liquid; causes skin and eye irritation and may cause an allergic skin reaction. Harmful to aquatic life.\nPPE: Gloves, safety glasses and lab coat; avoid skin contact and provide good ventilation.\nStorage: Keep tightly closed in a cool, well-ventilated place away from ignition sources and incompatible oxidizers.\nFirst aid: Skin: wash with plenty of water and remove contaminated clothing; get medical advice if a rash develops. Eyes: rinse cautiously with water. Inhalation: move to fresh air. Ingestion: rinse mouth and seek medical advice if unwell.\nSpill/fire: Keep out of drains and the environment; absorb with inert material and place in a closed disposal container. Use foam, CO2 or dry powder for fire.",
+            "revision": date(2024, 3, 11),
+            "source": "https://www.sigmaaldrich.com/US/en/sds/ALDRICH/W263508",
+        },
+        "mannitol": {
+            "brief": "Hazards: The cited Sigma SDS does not classify D-mannitol as hazardous under GHS. Avoid creating or inhaling powder dust and follow routine laboratory hygiene.\nPPE: Safety glasses, gloves and lab coat; minimize dust and use adequate ventilation.\nStorage: Keep tightly closed in a dry place.\nFirst aid: Inhalation: move to fresh air. Skin: wash with water. Eyes: rinse cautiously with water. Ingestion: rinse mouth and seek medical advice if unwell.\nSpill/fire: Avoid raising dust, collect into a closed container and prevent drain entry. Use media suitable for the surrounding fire.",
+            "revision": date(2026, 3, 5),
+            "source": "https://www.sigmaaldrich.com/US/en/sds/SIAL/M8429",
+        },
+        "potassium permanganate": {
+            "brief": "Hazards: Strong oxidizer; may intensify fire and reacts dangerously with combustible or reducing materials. Harmful if swallowed; causes severe skin burns and eye damage.\nPPE: Chemical-resistant gloves, splash goggles and protective clothing; avoid dust and use adequate ventilation.\nStorage: Keep tightly closed in a cool, dry place, segregated from combustibles, organic materials, reducing agents and acids.\nFirst aid: Eyes/skin: immediately flush with plenty of water, remove contaminated clothing and obtain urgent medical attention. Inhalation: move to fresh air. Ingestion: rinse mouth; do not induce vomiting; call a poison center or physician immediately.\nSpill/fire: Keep away from combustibles and do not use sawdust or other organic absorbents. Collect carefully with compatible non-combustible tools and prevent drain entry. Use copious water for surrounding fire; responders need full protective equipment.",
+            "revision": date(2026, 7, 13),
+            "source": "https://www.sigmaaldrich.com/US/en/sds/SIGALD/238511",
+        },
+        "quercetin dihydrate": {
+            "brief": "Hazards: Toxic if swallowed; causes skin and serious eye irritation. Avoid dust and do not eat, drink or smoke while handling.\nPPE: Gloves, safety goggles and lab coat; minimize dust and wash thoroughly after handling.\nStorage: Keep tightly closed and store securely in a dry place.\nFirst aid: Ingestion: rinse mouth and contact a poison center or physician immediately. Skin: wash with plenty of water. Eyes: rinse cautiously with water for several minutes and seek medical advice if irritation persists. Inhalation: move to fresh air.\nSpill/fire: Avoid dust, collect carefully into a closed container and prevent drain entry. Use media suitable for the surrounding fire; responders should use self-contained breathing apparatus.",
+            "revision": date(2025, 4, 30),
+            "source": "https://www.sigmaaldrich.com/sds/sial/y0001009",
+        },
+        "resazurin sodium salt": {
+            "brief": "Hazards: Causes skin and eye irritation; dust may irritate the respiratory tract. Avoid breathing dust and prevent contact.\nPPE: Gloves, safety glasses and lab coat; handle powder with good ventilation and minimize dust.\nStorage: Keep tightly closed in a dry place.\nFirst aid: Skin: wash with plenty of water. Eyes: rinse cautiously with water for several minutes and get medical advice if irritation persists. Inhalation: move to fresh air. Ingestion: rinse mouth and seek medical advice if unwell.\nSpill/fire: Avoid raising dust, collect into a closed container and prevent release to drains. Use media suitable for the surrounding fire.",
+            "revision": date(2025, 4, 28),
+            "source": "https://www.sigmaaldrich.com/US/en/sds/ALDRICH/199303",
+        },
+        "sodium acetate trihydrate": {
+            "brief": "Hazards: The cited Sigma SDS does not classify sodium acetate trihydrate as hazardous under GHS. Avoid creating or breathing dust and use routine laboratory precautions.\nPPE: Safety glasses, gloves and lab coat; minimize dust.\nStorage: Keep tightly closed in a dry place.\nFirst aid: Inhalation: move to fresh air. Skin: wash with water. Eyes: rinse cautiously with water. Ingestion: rinse mouth and seek medical advice if unwell.\nSpill/fire: Avoid raising dust, collect into a closed container and prevent drain entry. Use media suitable for the surrounding fire.",
+            "revision": date(2024, 9, 8),
+            "source": "https://www.sigmaaldrich.com/US/en/sds/SIAL/S1304",
+        },
+        "sodium acetate": {
+            "brief": "Hazards: The cited Sigma SDS does not classify anhydrous sodium acetate as hazardous under GHS. Avoid creating or breathing dust and use routine laboratory precautions.\nPPE: Safety glasses, gloves and lab coat; minimize dust.\nStorage: Keep tightly closed in a dry place.\nFirst aid: Inhalation: move to fresh air. Skin: wash with water. Eyes: rinse cautiously with water. Ingestion: rinse mouth and seek medical advice if unwell.\nSpill/fire: Avoid raising dust, collect into a closed container and prevent drain entry. Use media suitable for the surrounding fire.",
+            "revision": date(2024, 3, 1),
+            "source": "https://www.sigmaaldrich.com/US/en/sds/SIAL/S2889",
+        },
+        "sodium carbonate": {
+            "brief": "Hazards: Causes serious eye irritation. Avoid dust and eye contact.\nPPE: Safety glasses or goggles, gloves and lab coat; use adequate ventilation and wash after handling.\nStorage: Keep tightly closed and dry.\nFirst aid: Eyes: rinse cautiously with water for several minutes, remove contact lenses if easy, and continue rinsing; seek medical advice if irritation persists. Skin: wash with water. Inhalation: move to fresh air. Ingestion: rinse mouth and seek medical advice if unwell.\nSpill/fire: Avoid creating dust, collect into a closed container and prevent drain entry. Use media suitable for the surrounding fire.",
+            "revision": date(2025, 4, 30),
+            "source": "https://www.sigmaaldrich.com/US/en/sds/SIGALD/223530",
+        },
     }
     # The inventory label uses the common abbreviation while the PDF uses
     # the full chemical name.
     reviewed_sheets["hcl"] = reviewed_sheets["hydrochloric acid"]
+    reviewed_sheets["aluminum chloride"] = reviewed_sheets["aluminium chloride"]
+    reviewed_sheets["potassium persulfate"] = reviewed_sheets["k2s2o8"]
+    reviewed_sheets["ferrous sulfate"] = reviewed_sheets["ferrous sulphate"]
+    reviewed_sheets["resazurin-sodium-salt"] = reviewed_sheets["resazurin sodium salt"]
+    reviewed_sheets["beta-carotene"] = reviewed_sheets["beta carotene"]
+    reviewed_sheets["β-carotene"] = reviewed_sheets["beta carotene"]
+    reviewed_sheets["potasium permanganate"] = reviewed_sheets["potassium permanganate"]
 
     for item in items:
         fallback_url = None
@@ -302,6 +392,29 @@ def sync_inventory_sds_links(app):
                 "castor oil": "Castor oil.pdf",
                 "hexane": "Hexane.pdf",
                 "petroleum ether": "Petroleum ether.pdf",
+                "2,4,6-tri(2-pyridyl)-s-triazine": "2,4,6-Tri(2-pyridyl)-s-triazine.pdf",
+                "aluminium chloride": "Aluminium Chloride.pdf",
+                "aluminum chloride": "Aluminium Chloride.pdf",
+                "amylase": "Amylase.pdf",
+                "ascorbic acid": "Ascorbic acid.pdf",
+                "beta carotene": "Beta Carotene.pdf",
+                "beta-carotene": "Beta Carotene.pdf",
+                "β-carotene": "Beta Carotene.pdf",
+                "ferric chloride hexahydrate": "Ferric chloride hexahydrate.pdf",
+                "ferrous sulphate": "Ferrous sulphate.pdf",
+                "ferrous sulfate": "Ferrous sulphate.pdf",
+                "k2s2o8": "K2S2O8.pdf",
+                "potassium persulfate": "K2S2O8.pdf",
+                "linalool": "Linalool.pdf",
+                "mannitol": "Mannitol.pdf",
+                "potassium permanganate": "Potassium Permanganate.pdf",
+                "potasium permanganate": "Potassium Permanganate.pdf",
+                "quercetin dihydrate": "Quercetin dihydrate.pdf",
+                "resazurin sodium salt": "Resazurin-sodium-salt.pdf",
+                "resazurin-sodium-salt": "Resazurin-sodium-salt.pdf",
+                "sodium acetate trihydrate": "Sodium acetate trihydrate AR.pdf",
+                "sodium acetate": "Sodium acetate.pdf",
+                "sodium carbonate": "sodium carbonate.pdf",
             }
             pdf_path = folder / pdf_names[sheet_key]
             sheet = reviewed_sheets[sheet_key]
@@ -312,6 +425,8 @@ def sync_inventory_sds_links(app):
                 item.sds_brief = sheet["brief"]
                 item.sds_reviewed = True
                 item.sds_revision_date = sheet["revision"]
+                if sheet.get("source") and not item.sds_url:
+                    item.sds_url = sheet["source"]
             updated += 1
 
     db.session.commit()
