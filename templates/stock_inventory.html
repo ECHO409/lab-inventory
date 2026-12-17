@@ -1,19 +1,19 @@
 {% extends "base.html" %}
-{% block title %}All Lab Stock — Lab Inventory{% endblock %}
-{% block breadcrumb %}<span class="sep">/</span><a href="{{ url_for('stock_dashboard') }}">Cross-Lab Stock</a><span class="sep">/</span><span>Inventory</span>{% endblock %}
+{% block title %}Stock Inventory — Stock Management{% endblock %}
+{% block breadcrumb %}<span class="sep">/</span><span>Inventory</span>{% endblock %}
 {% block content %}
 <div class="page-header stock-page-header">
-    <div><h1 class="page-title">{% if status == 'low' %}Lacking Items / Requisition{% elif action == 'receive' %}Receive Delivery{% elif action == 'issue' %}Issue Stock{% else %}All Lab Stock{% endif %}</h1><div class="page-sub">Lot-level availability, expiry warnings, and lab stock thresholds.</div></div>
+    <div><h1 class="page-title">{% if status == 'low' %}Lacking Items / Requisition{% elif action == 'receive' %}Receive Delivery{% elif action == 'issue' %}Issue Stock{% else %}Stock Inventory{% endif %}</h1><div class="page-sub">Open a lot to record a return, adjust a count or write off stock.</div></div>
     {% if current_user.role == 'admin' %}<a class="btn btn-secondary" href="{{ url_for('stock_catalog_new') }}">＋ Add catalog item</a>{% endif %}
 </div>
 <form method="get" class="card card-pad stock-filter-form">
     {% if action %}<input type="hidden" name="action" value="{{ action }}">{% endif %}
-    <div><label for="lab_id">Laboratory</label><select class="item-control" id="lab_id" name="lab_id"><option value="">All labs</option>{% for lab in labs %}<option value="{{ lab.id }}" {% if selected_lab == lab.id %}selected{% endif %}>{{ lab.name }}</option>{% endfor %}</select></div>
+    <div><label for="lab_id">Location</label><select class="item-control" id="lab_id" name="lab_id"><option value="">All locations</option><option value="store" {% if central %}selected{% endif %}>Central store</option>{% for lab in labs %}<option value="{{ lab.id }}" {% if selected_lab == lab.id %}selected{% endif %}>{{ lab.name }}</option>{% endfor %}</select></div>
     <div><label for="q">Item / SKU</label><input class="item-control" id="q" name="q" value="{{ term }}" placeholder="Search catalog or scan barcode"></div>
-    <div><label for="status">Alert filter</label><select class="item-control" id="status" name="status">{% for value, label in [('all', 'All stock'), ('low', 'Below minimum'), ('out', 'Out of stock'), ('expired', 'Expired'), ('expiring', 'Near expiry (30 days)')] %}<option value="{{ value }}" {% if status == value %}selected{% endif %}>{{ label }}</option>{% endfor %}</select></div>
+    <div><label for="status">Alert filter</label><select class="item-control" id="status" name="status">{% for value, label in [('all', 'All stock'), ('available', 'In stock'), ('low', 'Below minimum'), ('out', 'Out of stock'), ('expired', 'Expired'), ('expiring', 'Near expiry (30 days)')] %}<option value="{{ value }}" {% if status == value %}selected{% endif %}>{{ label }}</option>{% endfor %}</select></div>
     <button class="btn btn-primary" type="submit">Apply filters</button>
 </form>
-<div class="stock-panel"><div class="stock-panel-heading">Stock position · {{ rows|length }} lines</div><div class="stock-table-wrap"><table class="stock-table stock-inventory-table">
+<div class="stock-panel"><div class="stock-panel-heading">Stock position · {{ rows|length }} {{ 'line' if rows|length == 1 else 'lines' }}</div><div class="stock-table-wrap"><table class="stock-table stock-inventory-table">
     <thead><tr><th>Laboratory / Store</th><th>SKU</th><th>Item</th><th>Lot / location</th><th>Current qty</th><th>Min threshold</th><th>Alert</th><th>Expiry</th><th>Suggested restock</th><th>Actions</th></tr></thead>
     <tbody>{% for row in rows %}<tr>
         <td>{{ row.lab.name if row.lab else 'Central Store' }}</td><td>{{ row.item.sku }}</td><td><strong>{{ row.item.name }}</strong><small>{{ row.item.category }}</small></td>
@@ -39,7 +39,7 @@
         <td class="stock-row-actions"><a href="{{ url_for('stock_receive', catalog_item_id=row.item.id) }}">Receive</a><a href="{{ url_for('stock_issue', catalog_item_id=row.item.id) }}">Issue</a>{% if current_user.role == 'admin' %}<a href="{{ url_for('stock_catalog_new', catalog_item_id=row.item.id) }}">Edit</a>{% endif %}</td>
     </tr>{% else %}<tr><td colspan="10">No stock items match these filters.</td></tr>{% endfor %}</tbody>
 </table></div></div>
-<section class="stock-report-links"><h2>Reports</h2>
+<section class="stock-report-links"><h2>Reports for {{ "all locations" if not selected_lab else "stock" }}</h2>
     <a href="{{ url_for('stock_report') }}">Current Stock Position · CSV</a>
     <a href="{{ url_for('stock_named_report', report_kind='distribution', lab_id=selected_lab) if selected_lab else url_for('stock_named_report', report_kind='distribution') }}">Lab Distribution / Issue History · CSV</a>
     <a href="{{ url_for('stock_named_report', report_kind='lacking', lab_id=selected_lab) if selected_lab else url_for('stock_named_report', report_kind='lacking') }}">Lacking Items / Requisition List · CSV</a>

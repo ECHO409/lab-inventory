@@ -47,6 +47,8 @@ def _log(user, action, entity_type=None, entity_id=None):
 @auth_bp.route("/login", methods=["GET", "POST"])
 def login():
     if current_user.is_authenticated:
+        if current_user.role == "procurement":
+            return redirect(url_for("buy.dashboard"))
         if current_user.role == "stock_staff":
             return redirect(url_for("stock_dashboard"))
         if current_user.role in {"admin", "technician"}:
@@ -64,6 +66,9 @@ def login():
             db.session.commit()
             _log(user, "LOGIN", "User", user.id)
             next_url = _safe_next_url(request.args.get("next"))
+            if user.role == "procurement":
+                session.pop("lab_id", None)
+                return redirect(url_for("buy.dashboard"))
             if user.role in {"admin", "technician"}:
                 session.pop("lab_id", None)
                 return redirect(url_for("lab_selection"))

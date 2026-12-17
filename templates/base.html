@@ -6,9 +6,10 @@
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <title>{% block title %}MSU NPRDC Inventory{% endblock %}</title>
     <link rel="stylesheet" href="{{ url_for('static', filename='css/custom.css') }}">
+    {% if stock_module %}<link rel="stylesheet" href="{{ url_for('static', filename='css/stock.css') }}">{% endif %}
 </head>
 
-<body class="{% if current_user.is_authenticated and current_user.role == 'stock_staff' %}stock-staff-page {% endif %}{% block body_class %}{% endblock %}">
+<body class="{% if current_user.is_authenticated and stock_module %}stock-staff-page {% endif %}{% block body_class %}{% endblock %}">
 
     {% if current_user.is_authenticated %}
     <!-- Overlay to close sidebar on mobile -->
@@ -16,37 +17,17 @@
 
     <div class="app">
 
-        <aside class="sidebar {% if current_user.role == 'stock_staff' %}stock-sidebar{% endif %}" id="sidebar">
+        <aside class="sidebar {% if stock_module %}stock-sidebar{% endif %}" id="sidebar">
             <div class="brand">
                 <img src="{{ url_for('static', filename='images/nprdc-sidebar-icon.png') }}" alt="MSU NPRDC Logo" class="brand-mark">
-                <div class="brand-text">MSU NPRDC</div>
+                <div class="brand-text">MSU NPRDC{% if stock_module %}<small>Stock Management</small>{% endif %}</div>
             </div>
 
-            {% if current_user.role == 'stock_staff' %}
-            <div class="nav-section">Overview</div>
-            <a href="{{ url_for('stock_dashboard') }}" class="nav-item {% if request.endpoint == 'stock_dashboard' %}active{% endif %}">
-                <svg class="stock-nav-icon" viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/><rect x="14" y="14" width="7" height="7" rx="1.5"/></svg><span>Stock Dashboard</span>
-            </a>
-            <a href="{{ url_for('stock_inventory') }}" class="nav-item {% if request.endpoint == 'stock_inventory' %}active{% endif %}">
-                <svg class="stock-nav-icon" viewBox="0 0 24 24" aria-hidden="true"><ellipse cx="12" cy="5" rx="8" ry="3"/><path d="M4 5v14c0 1.7 3.6 3 8 3s8-1.3 8-3V5M4 12c0 1.7 3.6 3 8 3s8-1.3 8-3"/></svg><span>All Lab Stock</span>
-            </a>
-            <a href="{{ url_for('stock_report') }}" class="nav-item {% if request.endpoint in ('stock_report', 'stock_named_report', 'stock_print_report') %}active{% endif %}">
-                <svg class="stock-nav-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><path d="M14 2v6h6M12 11v7m-3-3 3 3 3-3"/></svg><span>Download Stock Report</span>
-            </a>
-            <a href="{{ url_for('stock_movement_report') }}" class="nav-item {% if request.endpoint == 'stock_movement_report' %}active{% endif %}">
-                <svg class="stock-nav-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 3v18h18M7 14l4-4 4 3 6-7"/></svg><span>Movement Report</span>
-            </a>
-            <div class="nav-section stock-operations-heading">Operations</div>
-            <a href="{{ url_for('stock_receive') }}" class="nav-item {% if request.endpoint == 'stock_receive' %}active{% endif %}">
-                <svg class="stock-nav-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 12h18v8H3zM12 3v11m-4-4 4 4 4-4M7 20v2m10-2v2"/></svg><span>Receive Delivery</span>
-            </a>
-            <a href="{{ url_for('stock_issue') }}" class="nav-item {% if request.endpoint == 'stock_issue' %}active{% endif %}">
-                <svg class="stock-nav-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 12c2-1 4-1 6 0l3 2h4a2 2 0 0 1 0 4h-6l-4-2H3zM10 9l3-3 3 3m-3-3v7m4-8h4"/><path d="m18 3 3 2-3 2"/></svg><span>Issue Stock</span>
-            </a>
-            <a href="{{ url_for('stock_lacking') }}" class="nav-item {% if request.endpoint == 'stock_lacking' %}active{% endif %}">
-                <svg class="stock-nav-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><path d="M14 2v6h6M12 12v4m0 3h.01"/></svg><span>Lacking / Requisition</span>
-                {% if stock_sidebar_lacking_count %}<span class="stock-nav-badge">{{ stock_sidebar_lacking_count }}</span>{% endif %}
-            </a>
+            {% if stock_module %}
+            {% include "components/stock_nav.html" %}
+            {% elif current_user.role == 'procurement' %}
+            <div class="nav-section">Purchasing</div>
+            <a href="{{ url_for('buy.dashboard') }}" class="nav-item {% if request.endpoint.startswith('buy.') %}active{% endif %}">Procurement</a>
             {% else %}
             <div class="nav-section">Overview</div>
             <a href="{{ url_for('index') }}" class="nav-item {% if request.endpoint == 'index' %}active{% endif %}">Dashboard</a>
@@ -62,19 +43,20 @@
             {% if current_user.role == 'admin' %}<a href="{{ url_for('import_page') }}" class="nav-item {% if request.endpoint == 'import_page' %}active{% endif %}">Import</a>{% endif %}
             <a href="{{ url_for('export_page') }}" class="nav-item {% if request.endpoint == 'export_page' %}active{% endif %}">Export</a>
             {% if current_user.role == 'admin' %}
-            <a href="{{ url_for('stock_dashboard') }}" class="nav-item">Cross-Lab Stock</a>
+            <a href="{{ url_for('stock_dashboard') }}" class="nav-item">Stock Management</a>
+            <a href="{{ url_for('buy.dashboard') }}" class="nav-item {% if request.endpoint.startswith('buy.') %}active{% endif %}">Procurement</a>
             <a href="{{ url_for('users') }}" class="nav-item {% if request.endpoint == 'users' %}active{% endif %}">User Accounts</a>
             {% endif %}
             {% endif %}
 
-            <div class="sidebar-footer {% if current_user.role == 'stock_staff' %}stock-sidebar-profile{% endif %}">
-                {% if current_user.role == 'stock_staff' %}
+            <div class="sidebar-footer {% if stock_module %}stock-sidebar-profile{% endif %}">
+                {% if stock_module %}
                 <div class="stock-profile-row">
                     <div class="stock-profile-avatar">{{ ((current_user.full_name or current_user.username).split() | map('first') | join(''))[:2] | upper }}</div>
                     <div class="stock-profile-copy">
                         <div class="user-name">{{ current_user.full_name or current_user.username }}</div>
                         <div class="stock-profile-username">@{{ current_user.username }}</div>
-                        <span class="user-role">STOCK_STAFF</span>
+                        <span class="user-role">{{ 'Administrator' if current_user.role == 'admin' else 'Stock officer' }}</span>
                     </div>
                 </div>
                 <a href="{{ url_for('auth.logout') }}" class="signout"><svg class="stock-nav-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M10 17l5-5-5-5m5 5H3"/><path d="M12 3h6a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2h-6"/></svg><span>Sign out</span></a>
@@ -97,11 +79,15 @@
                 </button>
 
                 <div class="breadcrumb">
+                    {% if stock_module %}
+                    <a href="{{ url_for('stock_dashboard') }}">Stock Management</a>
+                    {% else %}
                     <a href="{{ url_for('index') }}">Home</a>
+                    {% endif %}
                     {% block breadcrumb %}{% endblock %}
                 </div>
                 <div class="topbar-spacer"></div>
-                {% if current_user.role in ('admin', 'technician') and LABS|length > 1 %}
+                {% if not stock_module and current_user.role in ('admin', 'technician') and LABS|length > 1 %}
                 <form class="topbar-lab-switch" method="post" action="{{ url_for('select_lab', lab_id=CURRENT_LAB.id) }}">
                     <label for="topbar-lab-select">Lab</label>
                     <select id="topbar-lab-select" aria-label="Switch laboratory"
@@ -118,8 +104,8 @@
                 </form>
                 {% endif %}
                 <div class="topbar-search">
-                    <form method="get" action="{{ url_for('stock_inventory') if current_user.role == 'stock_staff' else url_for('section', category='Apparatus') }}">
-                        <input type="text" name="q" placeholder="Search inventory..."
+                    <form method="get" action="{{ url_for('stock_inventory') if stock_module else (url_for('buy.dashboard') if current_user.role == 'procurement' else url_for('section', category='Apparatus')) }}">
+                        <input type="text" name="q" aria-label="Search inventory" placeholder="{{ 'Search stock or SKU' if stock_module else ('Search orders or suppliers' if current_user.role == 'procurement' else 'Search inventory...') }}"
                             value="{{ request.args.get('q', '') }}">
                     </form>
                 </div>

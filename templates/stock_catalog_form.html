@@ -1,6 +1,6 @@
 {% extends "base.html" %}
 {% block title %}{{ 'Edit' if catalog else 'Add' }} Stock Catalog Item{% endblock %}
-{% block breadcrumb %}<span class="sep">/</span><a href="{{ url_for('stock_inventory') }}">All Lab Stock</a><span class="sep">/</span><span>{{ 'Edit' if catalog else 'New' }} Catalog Item</span>{% endblock %}
+{% block breadcrumb %}<span class="sep">/</span><a href="{{ url_for('stock_inventory') }}">Stock Inventory</a><span class="sep">/</span><span>{{ 'Edit' if catalog else 'New' }} Catalog Item</span>{% endblock %}
 {% block content %}
 <div class="page-header"><div><h1 class="page-title">{{ 'Edit' if catalog else 'Add' }} Catalog Item</h1><div class="page-sub">Set the shared item details and each lab's minimum and par level.</div></div></div>
 <form method="post" class="card card-pad stock-operation-form">

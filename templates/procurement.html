@@ -1,0 +1,38 @@
+{% extends "base.html" %}
+{% block title %}Procurement | MSU NPRDC{% endblock %}
+{% block breadcrumb %}<span class="sep">/</span><span>Procurement</span>{% endblock %}
+{% block content %}
+<div class="page-header"><div><h1 class="page-title">Procurement</h1><div class="page-sub">Plan purchases against laboratory needs and track approved deliveries.</div></div></div>
+<section class="card card-pad">
+    <h2>Recommended purchases</h2>
+    <p>Recommendations account for current lab stock, central store stock, incoming orders and open requests.</p>
+    {% if needs %}<div class="table-wrap"><table class="data"><thead><tr><th>Item</th><th>Laboratory gaps</th><th>Need</th><th>Store</th><th>Incoming</th><th>Suggested buy</th></tr></thead><tbody>
+    {% for row in needs %}<tr><td><strong>{{ row.item.name }}</strong><small>{{ row.item.sku }}</small></td><td>{% for lab, gap in row.labs %}{{ lab }}: {{ gap|quantity }} {{ row.item.unit }}{% if not loop.last %}<br>{% endif %}{% endfor %}</td><td>{{ row.need|quantity }} {{ row.item.unit }}</td><td>{{ row.store|quantity }}</td><td>{{ row.incoming|quantity }}</td><td><strong>{{ row.buy|quantity }} {{ row.item.unit }}</strong></td></tr>{% endfor %}
+    </tbody></table></div>{% else %}<p>No configured stock thresholds currently need replenishment.</p>{% endif %}
+</section>
+<section class="card card-pad" style="margin-top:20px">
+    <h2>Request a purchase</h2>
+    <form method="post" action="{{ url_for('buy.create') }}" class="stock-form-grid">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+        <div><label for="item_id">Catalog item</label><select class="item-control" id="item_id" name="item_id" required><option value="">Choose item</option>{% for item in catalog %}<option value="{{ item.id }}">{{ item.sku }} — {{ item.name }} ({{ item.unit }})</option>{% endfor %}</select></div>
+        <div><label for="supplier">Supplier</label><input class="item-control" id="supplier" name="supplier" list="supplier-list" maxlength="160" required><datalist id="supplier-list">{% for supplier in suppliers %}<option value="{{ supplier }}">{% endfor %}</datalist></div>
+        <div><label for="quantity">Quantity</label><input class="item-control" id="quantity" name="quantity" type="number" min="0.000001" step="any" required></div>
+        <div><label for="unit_price">Unit price</label><input class="item-control" id="unit_price" name="unit_price" type="number" min="0.0001" step="any" required></div>
+        <div><label for="currency">Currency (ISO 4217)</label><input class="item-control" id="currency" name="currency" value="USD" minlength="3" maxlength="3" required></div>
+        <div><label for="due">Expected delivery</label><input class="item-control" id="due" name="due" type="date" min="{{ today.isoformat() }}" required></div>
+        <div class="stock-form-wide"><label for="note">Reason / quotation reference</label><input class="item-control" id="note" name="note" maxlength="300" required></div>
+        <div class="stock-form-wide"><button class="btn btn-primary" type="submit">Submit purchase request</button></div>
+    </form>
+</section>
+<section class="card card-pad" style="margin-top:20px">
+    <div class="store-heading"><h2>Purchase orders</h2><form method="get"><label class="sr-only" for="view">Filter orders</label><select class="item-control" id="view" name="view" onchange="this.form.submit()">{% for key, label in [('all','All'),('pending','Pending approval'),('approved','Approved'),('incoming','Incoming'),('late','Late'),('received','Received')] %}<option value="{{ key }}" {% if group == key %}selected{% endif %}>{{ label }} ({{ groups[key]|length }})</option>{% endfor %}</select></form></div>
+    <form method="get" class="filter-bar"><input type="hidden" name="view" value="{{ group }}"><label class="sr-only" for="q">Search orders</label><input class="input input-search" id="q" name="q" value="{{ term }}" placeholder="Search order, item or supplier"><button class="btn btn-secondary">Search</button></form>
+    {% if totals %}<p>Open order value: {% for currency, total in totals.items() %}{{ currency }} {{ '%.2f'|format(total) }}{% if not loop.last %} · {% endif %}{% endfor %}</p>{% endif %}
+    <div class="table-wrap"><table class="data"><thead><tr><th>Order</th><th>Item</th><th>Supplier</th><th>Qty / received</th><th>Unit price</th><th>Due</th><th>Status</th><th>Activity / action</th></tr></thead><tbody>
+    {% for order in orders %}<tr><td>PO-{{ order.id }}<small>Requested by {{ order.requester.full_name or order.requester.username }}</small></td><td>{{ order.item.name }}<small>{{ order.item.sku }}</small></td><td>{{ order.supplier }}</td><td>{{ order.quantity|quantity }} / {{ order.received|quantity }} {{ order.item.unit }}</td><td>{{ order.currency }} {{ '%.4f'|format(order.unit_price) }}</td><td>{{ order.due.strftime('%d %b %Y') }}{% if order.status in ('Ordered','Partial') and order.due < today %}<small>Late</small>{% endif %}</td><td>{{ order.status }}</td><td>
+        {% if transitions.get(order.status) %}<form method="post" action="{{ url_for('buy.update', order_id=order.id) }}" class="stock-form-grid"><input type="hidden" name="csrf_token" value="{{ csrf_token() }}"><select class="item-control" name="status" aria-label="New status for PO-{{ order.id }}">{% for status in transitions[order.status] %}{% if status not in ('Approved','Rejected') or current_user.role == 'admin' %}<option>{{ status }}</option>{% endif %}{% endfor %}</select><input class="item-control" name="note" maxlength="300" placeholder="Decision / supplier reference" required><button class="btn btn-secondary">Update</button></form>{% endif %}
+        {% for entry in order.events %}<small>{{ entry.created_at.strftime('%d %b %Y') }} · {{ entry.status }} · {{ entry.user.full_name or entry.user.username }}: {{ entry.note }}</small>{% endfor %}
+    </td></tr>{% else %}<tr><td colspan="8">No purchase orders match this view.</td></tr>{% endfor %}
+    </tbody></table></div>
+</section>
+{% endblock %}

@@ -1,0 +1,94 @@
+/* Stock Management shares the app's mobile menu and form controls. */
+.stock-staff-page { --store-ink: #102d39; --store-teal: #087569; background: #f3f6f7; }
+.stock-staff-page .content { background: #f3f6f7; max-width: 1580px; width: 100%; margin: 0 auto; }
+.stock-staff-page .main { min-width: 0; }
+.stock-sidebar { background: #102735; }
+.stock-sidebar .brand { min-height: 84px; margin-bottom: 4px; }
+.stock-sidebar .brand-text small { display: block; font-size: 12px; color: #91dcd0; letter-spacing: .02em; margin-top: 3px; }
+.stock-sidebar .nav-item { display: flex; align-items: center; min-height: 39px; padding-block: 8px; }
+.store-back { border-top: 1px solid #ffffff24; margin-top: 14px; padding: 8px 0; }
+.stock-sidebar-profile { margin-top: auto; }
+.stock-staff-page .stock-panel { border-radius: 14px; min-width: 0; }
+.stock-staff-page .stock-panel-heading { color: var(--store-ink); font-size: 16px; padding: 17px 20px; text-transform: none; letter-spacing: -.02em; }
+.store-hero, .store-heading, .store-metric span, .store-share span {
+  display: flex; align-items: center; justify-content: space-between; gap: 12px;
+}
+.store-hero {
+  background: radial-gradient(ellipse at top right, #17645e, transparent 75%), #113442;
+  color: white; padding: 27px 30px; border-radius: 16px; gap: 20px; flex-wrap: wrap;
+}
+.store-hero h1 { font-size: clamp(26px, 3vw, 34px); color: white; margin: 6px 0; letter-spacing: -.035em; }
+.store-hero p { color: #d4e5e7; margin: 0; font-size: 14px; }
+.store-eyebrow { text-transform: uppercase; font-size: 11px; font-weight: 700; color: #9fe6d6; letter-spacing: .12em; }
+.store-hero .stock-header-actions { justify-content: flex-start; }
+.store-hero a { background: #a3f1d8; color: #103f38; padding: 12px 17px; border-radius: 9px; font-size: 14px; font-weight: 700; }
+.store-hero a + a { background: white; color: var(--store-ink); }
+.store-hero a:hover { background: #d4fff0; }
+.store-metrics, .store-grid { display: grid; gap: 16px; }
+.store-metrics { grid-template-columns: repeat(4,minmax(0,1fr)); margin: 20px 0; }
+.store-metric { background: white; padding: 16px 20px; border-radius: 14px; border: 1px solid #dde5e8; color: var(--store-ink); }
+.store-metric:hover { border-color: var(--store-teal); text-decoration: none; }
+.store-metric span { font-size: 14px; font-weight: 650; }
+.store-metric b { color: #70848d; }
+.store-metric strong { display: block; font-size: 32px; margin: 6px 0 2px; color: var(--store-teal); }
+.store-metric.expiring strong { color: #995900; }
+.store-metric.expired strong, .store-metric.out strong { color: #ae3e39; }
+.store-metric small, .store-note, .store-empty, .store-bars small, .stock-table small { color: #536877; font-size: 12px; }
+.store-grid { grid-template-columns: minmax(0,1.65fr) minmax(285px,1fr); }
+.store-heading { padding: 17px 20px; flex-wrap: wrap; }
+.store-heading h2 { font-size: 16px; margin: 0; color: var(--store-ink); letter-spacing: -.02em; }
+.store-heading a, .store-reorder { font-size: 13px; color: var(--store-teal); font-weight: 650; }
+.store-key { display: flex; margin: 0 20px; gap: 16px; font-size: 12px; }
+.store-key span::before { content: ""; display: inline-block; width: 9px; height: 9px; border-radius: 3px; margin-right: 6px; }
+.store-key span:first-child::before, .store-bar:first-child { background: #108779; }
+.store-key span:last-child::before, .store-bar:nth-child(2) { background: #5071be; }
+.store-bars { display: flex; height: 154px; margin: 35px 18px 42px; border-bottom: 1px solid #cdd9dc; background: repeating-linear-gradient(#e8eef0 0 1px,transparent 1px 25%); }
+.store-bars > div { flex: 1; position: relative; display: flex; align-items: end; justify-content: center; gap: 4%; }
+.store-bar { width: 37%; max-width: 34px; border-radius: 4px 4px 0 0; text-align: center; position: relative; }
+.store-bar span, .store-bars small { position: absolute; left: 50%; transform: translateX(-50%); }
+.store-bar span { bottom: 100%; font-size: 11px; padding-bottom: 3px; }
+.store-bars small { top: calc(100% + 9px); }
+.store-empty { text-align: center; padding: 58px 24px; margin: 20px; border-radius: 10px; background: #f6f9fa; }
+.store-note { margin: -6px 20px 14px; }
+.store-share { display: block; margin: 16px 20px; font-size: 13px; color: var(--store-ink); }
+.store-share b { font-weight: 600; }
+.store-share progress { accent-color: var(--store-teal); width: 100%; height: 10px; }
+.store-reorder { display: block; margin: 20px; }
+.store-tag { display: inline-block; padding: 4px 9px; border-radius: 6px; font-weight: 650; }
+.store-tag.gain { color: #046957; background: #def6ef; }
+.store-tag.loss { color: #304e99; background: #e9efff; }
+.stock-table small { display: block; margin-top: 3px; }
+#reports { scroll-margin-top: 90px; }
+@media (max-width: 1120px) {
+  .store-grid { grid-template-columns: minmax(0,1fr); }
+  .store-metrics { grid-template-columns: repeat(2,minmax(0,1fr)); }
+}
+@media (max-width: 900px) {
+  .stock-staff-page .app { grid-template-columns: minmax(0,1fr); }
+  .stock-staff-page .stock-sidebar { position: fixed; overflow-y: auto; }
+}
+@media (max-width: 600px) {
+  .store-hero { padding: 20px; }
+  .store-hero a { padding: 11px; font-size: 13px; }
+  .store-metrics { gap: 9px; margin-block: 12px; }
+  .store-metric { padding: 13px; }
+  .store-metric span { font-size: 13px; gap: 4px; }
+  .store-metric strong { font-size: 26px; }
+  .store-bars { margin-inline: 8px; }
+  .store-bar span { font-size: 10px; }
+}
+
+.stock-staff-page .topbar { flex-shrink: 0; }
+.stock-staff-page .stock-lab-filter, .store-operation { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+.store-operation { margin-bottom: 18px; }
+.store-operation .item-control { width: auto; max-width: 100%; }
+.store-lot { padding: 18px; display: flex; flex-wrap: wrap; align-items: center; gap: 16px; justify-content: space-between; }
+.store-lot .store-operation { margin: 0; }
+.store-lot label { display: grid; gap: 6px; font-size: 12px; }
+.store-lot button { align-self: end; }
+.store-lot small { display: block; margin-top: 5px; }
+@media (max-width: 600px) {
+  .stock-staff-page .topbar-search { display: none; }
+  .store-lot label, .store-lot .item-control { width: 100%; min-width: 0; }
+  .store-lot .store-operation { width: 100%; }
+}

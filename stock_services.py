@@ -159,7 +159,7 @@ def issue_fefo(*, catalog_item_id, destination_lab_id, issued_to, quantity, refe
     return ledger_rows
 
 
-def change_lab_lot(*, lot_id, action, quantity, actor_id, reason_code=None, reference=None):
+def change_lab_lot(*, lot_id, action, quantity, actor_id, reason_code=None, reference=None, expected_qty=None):
     lot = StockLot.query.filter_by(id=lot_id).with_for_update().first()
     if lot is None:
         raise StockOperationError("Stock lot not found.")
@@ -175,6 +175,8 @@ def change_lab_lot(*, lot_id, action, quantity, actor_id, reason_code=None, refe
         raise StockOperationError("Expired stock cannot be used; record it as waste instead.")
     before = Decimal(str(lot.qty_on_hand))
     if action == "ADJUST":
+        if expected_qty is not None and before != _quantity(expected_qty):
+            raise StockOperationError("The recorded quantity changed. Check the lot again before adjusting.")
         if quantity == 0:
             raise StockOperationError("Adjustment quantity cannot be zero; use a positive or negative correction.")
         after = before + quantity

@@ -1,0 +1,44 @@
+{% extends "base.html" %}
+{% set returning = action == 'returns' %}
+{% set title = 'Returns' if returning else 'Stocktaking' %}
+{% block title %}{{ title }} | Stock Management{% endblock %}
+{% block breadcrumb %}<span class="sep">/</span>{{ title }}{% endblock %}
+{% block content %}
+<div class="stock-page-header">
+    <div><h1 class="page-title">{{ title }}</h1>
+        <div class="page-sub">{% if returning %}Return usable stock from a laboratory to the central store.
+        {% else %}Count each lot on hand. Enter only the difference, for example −2 if you counted 8 and the record shows 10.{% endif %}</div>
+    </div>
+    <a href="{{ url_for('stock_history', action='RETURN' if returning else 'ADJUST') }}">View history &rarr;</a>
+</div>
+<form method="get" class="store-operation">
+    <input type="hidden" name="action" value="{{ action }}">
+    <select name="lab_id" class="item-control" aria-label="Location">
+        <option value="">{{ 'All labs' if returning else 'All locations' }}</option>
+        {% if not returning %}<option value="store" {% if central %}selected{% endif %}>Central store</option>{% endif %}
+        {% for lab in labs %}<option value="{{ lab.id }}" {% if selected_lab == lab.id %}selected{% endif %}>{{ lab.name }}</option>{% endfor %}
+    </select>
+    <input class="item-control" type="search" name="q" aria-label="Product search" placeholder="Product, SKU or barcode" value="{{ term }}">
+    <button type="submit" class="btn btn-secondary">Filter lots</button>
+</form>
+{% for lot in lots %}
+<article class="stock-panel store-lot">
+    <div><strong>{{ lot.catalog_item.name }} · {{ lot.qty_on_hand|quantity }} {{ lot.catalog_item.unit }}</strong>
+        <small>{{ lot.location.lab.name if lot.location.lab else 'Central store' }} / {{ lot.location.name }}</small>
+        <small>{{ lot.catalog_item.sku }} · Lot {{ lot.lot_number }} · {{ lot.expiry_date or 'No expiry' }}</small>
+    </div>
+    <form method="post" class="store-operation" action="{{ url_for('stock_lot_action', lot_id=lot.id) }}" data-confirm="Record this stock change for lot {{ lot.lot_number }}?">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+        <input type="hidden" name="action" value="{{ 'RETURN' if returning else 'ADJUST' }}">
+        {% if not returning %}<input type="hidden" name="expected_qty" value="{{ lot.qty_on_hand }}">{% endif %}
+        <label>{{ 'Return quantity' if returning else 'Count difference (+/−)' }}
+            <input type="number" class="item-control" name="quantity" step="any" {% if returning %}min="0" max="{{ lot.qty_on_hand }}"{% else %}min="-{{ lot.qty_on_hand }}"{% endif %} required>
+        </label>
+        <label>Reference<input class="item-control" name="reference" maxlength="120" required></label>
+        <button type="submit" class="btn btn-primary">{{ 'Return to store' if returning else 'Adjust count' }}</button>
+    </form>
+</article>
+{% else %}
+<p class="stock-panel store-empty">No eligible lots found for this selection.</p>
+{% endfor %}
+{% endblock %}

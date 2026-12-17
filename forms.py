@@ -83,6 +83,7 @@ class UserForm(FlaskForm):
         ("viewer", "Viewer"),
         ("technician", "Technician"),
         ("stock_staff", "Stock Staff"),
+        ("procurement", "Procurement Officer"),
         ("admin", "Administrator"),
     ], validators=[DataRequired()])
     password = PasswordField("Password (leave blank to keep current)",

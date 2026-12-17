@@ -1,6 +1,6 @@
 {% extends "base.html" %}
-{% block title %}Receive Stock — Lab Inventory{% endblock %}
-{% block breadcrumb %}<span class="sep">/</span><a href="{{ url_for('stock_dashboard') }}">Cross-Lab Stock</a><span class="sep">/</span><span>Receive Delivery</span>{% endblock %}
+{% block title %}Receive Stock — Stock Management{% endblock %}
+{% block breadcrumb %}<span class="sep">/</span><span>Receive Delivery</span>{% endblock %}
 {% block content %}
 <div class="page-header"><div><h1 class="page-title">Receive Delivery</h1><div class="page-sub">Record supplier delivery details and create an available stock lot.</div></div></div>
 <form method="post" class="card card-pad stock-operation-form">
@@ -24,6 +24,7 @@
         <div><label for="expiry_date">Expiry date</label><input id="expiry_date" name="expiry_date" type="date" class="item-control"><small>Leave blank for non-expiring items. Expired deliveries are received as expired and cannot be issued.</small></div>
         <div><label for="location_id">Storage location</label><select id="location_id" name="location_id" class="item-control" required>{% for location in locations %}<option value="{{ location.id }}">{{ location.name }}</option>{% endfor %}</select></div>
         <div><label for="supplier">Supplier</label><input id="supplier" name="supplier" class="item-control" maxlength="160"></div>
+        {% if incoming_orders %}<div class="stock-form-wide"><label for="purchase_order_id">Purchase order (optional)</label><select id="purchase_order_id" name="purchase_order_id" class="item-control"><option value="">Not linked to a purchase order</option>{% for order in incoming_orders %}<option value="{{ order.id }}">PO-{{ order.id }} · {{ order.item.sku }} — {{ order.item.name }} · {{ order.supplier }} · {{ order.remaining|quantity }} remaining</option>{% endfor %}</select><small>Linked receipts must match the order’s product and supplier and cannot exceed the remaining quantity.</small></div>{% endif %}
         <div class="stock-form-wide"><label for="delivery_note">Delivery note / reference</label><input id="delivery_note" name="delivery_note" class="item-control" maxlength="200"></div>
     </div>
     <section class="stock-new-item-review" id="stock-new-item-review" {% if not new_item_mode %}hidden{% endif %} aria-labelledby="stock-new-item-title">

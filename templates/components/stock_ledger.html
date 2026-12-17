@@ -1,0 +1,18 @@
+<div class="stock-table-wrap">
+<table class="stock-table">
+    <thead><tr><th>Time (UTC)</th><th>Movement</th><th>Product</th><th>Location</th><th>Change</th><th>Recorded by</th></tr></thead>
+    <tbody>
+    {% for entry in entries %}
+    <tr>
+        <td>{{ entry.created_at.strftime('%d %b %Y · %H:%M') }}</td>
+        <td><span class="store-tag {{ 'gain' if entry.qty_delta > 0 else 'loss' }}">{{ entry.action_type|replace('_',' ')|title }}</span></td>
+        <td><strong>{{ entry.lot.catalog_item.name }}</strong><small>Lot {{ entry.lot.lot_number }}</small></td>
+        <td>{{ entry.lot.location.name }}{% if entry.lot.location.lab_id %} · {{ entry.lot.location.lab.name }}{% endif %}
+            {% if entry.action_type == 'ISSUE' and entry.destination_lab %}<small>To {{ entry.destination_lab.name }}</small>{% endif %}</td>
+        <td>{{ '+' if entry.qty_delta > 0 else '' }}{{ entry.qty_delta|quantity }} {{ entry.lot.catalog_item.unit }}</td>
+        <td>{{ entry.performed_by.full_name or entry.performed_by.username }}</td>
+    </tr>
+    {% else %}<tr><td colspan="6">No movements recorded for this view.</td></tr>{% endfor %}
+    </tbody>
+</table>
+</div>

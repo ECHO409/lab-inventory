@@ -95,7 +95,87 @@ class SecurityAndBrandingTests(unittest.TestCase):
             self.assertIn('href="/stock-dashboard"', page)
             dashboard = client.get("/stock-dashboard")
             self.assertEqual(dashboard.status_code, 200)
-            self.assertIn("Cross-Lab Stock Dashboard", dashboard.get_data(as_text=True))
+            html = dashboard.get_data(as_text=True)
+            self.assertIn("Central store", html)
+            self.assertIn("Back to main menu", html)
+            self.assertNotIn("topbar-lab-select", html)
+            self.assertNotIn("Service Schedule", html)
+
+    def test_stock_module_navigation_and_receipts(self):
+        from models import StockCatalogItem, StockLocation
+        from stock_services import record_receipt, issue_fefo
+        with self.app.test_client() as client:
+            self._login_admin(client)
+            with self.app.app_context():
+                store = StockLocation(name="Test store")
+                product = StockCatalogItem(name="Test gloves", sku="TEST-99", category="Consumable")
+                db.session.add_all([store, product])
+                db.session.flush()
+                actor = User.query.filter_by(username=self.admin_user).one()
+                lab = Lab.query.filter_by(code="research").one()
+                record_receipt(catalog_item_id=product.id, location_id=store.id,
+                               quantity=12, supplier="Test supplier", delivery_note="R1",
+                               lot_number="L1", expiry_date=None, actor_id=actor.id)
+                db.session.flush()
+                issue_fefo(catalog_item_id=product.id, destination_lab_id=lab.id,
+                           issued_to="Test lab", quantity=12, reference="I1", actor_id=actor.id)
+                db.session.commit()
+                lab_id = lab.id
+                lot_id = next(lot.id for lot in product.lots if lot.location.lab_id == lab.id)
+            with client.session_transaction() as session:
+                session.pop("lab_id", None)
+            for path, expected in [
+                ("/stock-dashboard", "Test gloves"),
+                ("/stock/history", "Lab Store"),
+                ("/stock/suppliers", "Test supplier"),
+                ("/stock-inventory?lab_id=store&status=out&q=TEST-99", "1 line"),
+                ("/stock-inventory?action=returns", "Return quantity"),
+                ("/stock-inventory?action=count", "Count difference"),
+                (f"/stock-inventory?lab_id={lab_id}&status=available", "12 each"),
+                ("/stock/receive", "Receive"),
+                ("/stock/issue", "Issue"),
+                ("/stock-lacking", "Requisition"),
+                ("/stock/catalog/new", "Catalog"),
+            ]:
+                with self.subTest(path=path):
+                    response = client.get(path)
+                    self.assertEqual(response.status_code, 200)
+                    html = response.get_data(as_text=True)
+                    self.assertIn(expected, html)
+                    self.assertIn("Back to main menu", html)
+                    self.assertNotIn("topbar-lab-select", html)
+                    self.assertNotIn("Service Schedule", html)
+            with client.session_transaction() as session:
+                self.assertNotIn("lab_id", session)
+            self.assertIn("0 lines", client.get(
+                "/stock-inventory?lab_id=store&status=available").get_data(as_text=True))
+            path = f"/stock/lots/{lot_id}/action"
+            count = {"action": "ADJUST", "quantity": "-2", "expected_qty": "12", "reference": "C1"}
+            client.post(path, data=count)
+            client.post(path, data=count)
+            client.post(path, data={"action": "RETURN", "quantity": "3", "reference": "R2"})
+            with self.app.app_context():
+                from models import StockLot, StockLedger
+                self.assertEqual(db.session.get(StockLot, lot_id).qty_on_hand, 7)
+                self.assertEqual(StockLedger.query.filter_by(reason_code="COUNT_LOSS").count(), 1)
+                self.assertEqual(StockLedger.query.filter_by(action_type="RETURN").count(), 1)
+
+    def test_stock_staff_see_only_stock_module(self):
+        with self.app.app_context():
+            officer = User(username="officer", role="stock_staff", full_name="Store Officer")
+            officer.set_password("StrongPass!123")
+            db.session.add(officer)
+            db.session.commit()
+        with self.app.test_client() as client:
+            response = client.post("/login", data={"username": "officer", "password": "StrongPass!123"},
+                                   follow_redirects=True)
+            self.assertEqual(response.request.path, "/stock-dashboard")
+            self.assertIn("Stock officer", response.get_data(as_text=True))
+            self.assertNotIn("Back to main menu", response.get_data(as_text=True))
+            self.assertEqual(client.get("/stock/history").status_code, 200)
+            self.assertEqual(client.get("/stock/suppliers").status_code, 200)
+            self.assertEqual(client.get("/stock/catalog/new").status_code, 403)
+            self.assertEqual(client.get("/lab-selection").status_code, 403)
 
     def test_technician_lab_selection_hides_cross_lab_stock(self):
         with self.app.test_client() as client:
@@ -105,7 +185,7 @@ class SecurityAndBrandingTests(unittest.TestCase):
                 follow_redirects=True,
             )
             self.assertEqual(response.request.path, "/lab-selection")
-            self.assertNotIn("Cross-Lab Stock", response.get_data(as_text=True))
+            self.assertNotIn("Stock Management", response.get_data(as_text=True))
             denied = client.get("/stock-dashboard")
             self.assertEqual(denied.status_code, 302)
             self.assertEqual(denied.headers["Location"], "/")

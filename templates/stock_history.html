@@ -1,0 +1,23 @@
+{% extends "base.html" %}
+{% block title %}Transactions | Stock Management{% endblock %}
+{% block breadcrumb %}<span class="sep">/</span>Transactions{% endblock %}
+{% block content %}
+<div class="stock-page-header">
+    <div><h1 class="page-title">Transactions</h1><div class="page-sub">Each row records a change to one lot. Transfers have a separate entry for each location.</div></div>
+    <form method="get" class="stock-lab-filter">
+        <select name="action" aria-label="Movement type" onchange="this.form.submit()">
+            <option value="">All movements</option>
+            {% for value in actions %}<option value="{{ value }}" {% if action == value %}selected{% endif %}>{{ value|replace('_',' ')|title }}</option>{% endfor %}
+        </select>
+    </form>
+</div>
+<section class="stock-panel">
+    {% set entries = history.items %}
+    {% include "components/stock_ledger.html" %}
+    <div class="store-heading">
+        {% if history.has_prev %}<a href="{{ url_for('stock_history', page=history.prev_num, action=action) }}">Newer</a>{% endif %}
+        <span>{{ history.total }} records</span>
+        {% if history.has_next %}<a href="{{ url_for('stock_history', page=history.next_num, action=action) }}">Older</a>{% endif %}
+    </div>
+</section>
+{% endblock %}

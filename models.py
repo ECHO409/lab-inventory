@@ -407,3 +407,45 @@ class AuditLog(db.Model):
     created_at = db.Column(db.DateTime, default=datetime.utcnow, nullable=False)
 
     user = db.relationship("User", foreign_keys=[user_id])
+
+
+class PurchaseOrder(db.Model):
+    __tablename__ = "purchase_orders"
+
+    id = db.Column(db.Integer, primary_key=True)
+    item_id = db.Column(db.Integer, db.ForeignKey("stock_catalog_items.id"), nullable=False, index=True)
+    item = db.relationship("StockCatalogItem")
+    supplier = db.Column(db.String(160), nullable=False)
+    quantity = db.Column(db.Numeric(18, 6), nullable=False)
+    received = db.Column(db.Numeric(18, 6), nullable=False, default=0)
+    unit_price = db.Column(db.Numeric(16, 4), nullable=False)
+    currency = db.Column(db.String(3), nullable=False)
+    due = db.Column(db.Date, nullable=False)
+    status = db.Column(db.String(16), nullable=False, default="Pending", index=True)
+    requested_by = db.Column(db.Integer, db.ForeignKey("users.id"), nullable=False)
+    requester = db.relationship("User")
+    created_at = db.Column(db.DateTime, default=datetime.utcnow, nullable=False)
+    version = db.Column(db.Integer, nullable=False)
+    __mapper_args__ = {"version_id_col": version}
+    __table_args__ = (
+        CheckConstraint("quantity > 0 AND received >= 0 AND received <= quantity AND unit_price > 0"),
+        CheckConstraint("status IN ('Pending','Approved','Ordered','Partial','Received','Rejected','Cancelled')"),
+    )
+
+    @property
+    def remaining(self):
+        return self.quantity - self.received
+
+
+class PurchaseEvent(db.Model):
+    __tablename__ = "purchase_events"
+
+    id = db.Column(db.Integer, primary_key=True)
+    order_id = db.Column(db.Integer, db.ForeignKey("purchase_orders.id"), nullable=False, index=True)
+    order = db.relationship("PurchaseOrder", backref=db.backref("events", order_by="PurchaseEvent.id"))
+    user_id = db.Column(db.Integer, db.ForeignKey("users.id"), nullable=False)
+    user = db.relationship("User")
+    status = db.Column(db.String(16), nullable=False)
+    note = db.Column(db.String(300), nullable=False)
+    lot_id = db.Column(db.Integer, db.ForeignKey("stock_lots.id"), unique=True)
+    created_at = db.Column(db.DateTime, default=datetime.utcnow, nullable=False)

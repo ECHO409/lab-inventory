@@ -1,0 +1,17 @@
+{% extends "base.html" %}
+{% block title %}Suppliers | Stock Management{% endblock %}
+{% block breadcrumb %}<span class="sep">/</span>Suppliers{% endblock %}
+{% block content %}
+<div class="stock-page-header">
+    <div><h1 class="page-title">Suppliers</h1><div class="page-sub">Supplier names come from recorded receipts.</div></div>
+    <a class="btn btn-primary" href="{{ url_for('stock_receive') }}">Receive stock</a>
+</div>
+<div class="stock-panel stock-table-wrap">
+    <table class="stock-table">
+        <thead><tr><th>Supplier</th><th>Receipt entries</th><th>Last received (UTC)</th></tr></thead>
+        <tbody>{% for name, count, last in suppliers %}
+        <tr><td>{{ name }}</td><td>{{ count }}</td><td>{{ last.strftime('%d %b %Y') }}</td></tr>
+        {% else %}<tr><td colspan="3">No suppliers recorded. Add a supplier name when receiving stock.</td></tr>{% endfor %}</tbody>
+    </table>
+</div>
+{% endblock %}

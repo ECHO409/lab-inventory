@@ -1,27 +1,84 @@
 {% extends "base.html" %}
 {% block body_class %}stock-dashboard-page{% endblock %}
-{% block title %}Stock Dashboard — Lab Inventory{% endblock %}
-{% block breadcrumb %}<span class="sep">/</span><span>Cross-Lab Stock</span>{% endblock %}
+{% block title %}Central store | Stock Management{% endblock %}
+{% block breadcrumb %}<span class="sep">/</span>Dashboard{% endblock %}
 {% block content %}
-<div class="stock-page-header">
-    <div><h1 class="page-title">Cross-Lab Stock Dashboard</h1><div class="page-sub">Stock position and movement trends across every active lab</div></div>
-    <div class="stock-header-actions">
-        <a class="btn btn-primary" href="{{ url_for('stock_receive') }}"><span aria-hidden="true">＋</span> Receive Stock</a>
-        <a class="btn btn-secondary stock-issue-button" href="{{ url_for('stock_issue') }}"><span aria-hidden="true">−</span> Issue Stock</a>
-        <a class="btn btn-secondary" href="{{ url_for('stock_report') }}"><span aria-hidden="true">⇩</span> Download stock report (CSV)</a>
+<header class="store-hero">
+    <div><div class="store-eyebrow">MSU NPRDC &nbsp; / &nbsp; Stock Management</div>
+        <h1>Central store</h1>
+        <p>Manage incoming supplies and issue stock to laboratories.</p>
     </div>
-</div>
-
-<section class="stock-kpis" aria-label="Stock overview">
-    <a class="stock-kpi" href="{{ url_for('stock_inventory', status='all') }}"><div class="stock-kpi-label">Active inventory lines <span aria-hidden="true">↗</span></div><div class="stock-kpi-value">{{ total_items }}</div></a>
-    <a class="stock-kpi" href="{{ url_for('stock_lacking') }}"><div class="stock-kpi-label">Low or critical stock <span class="stock-kpi-icon stock-warn" aria-label="Alert">⚠</span></div><div class="stock-kpi-value stock-warn">{{ total_low }}</div></a>
-    <a class="stock-kpi" href="{{ url_for('stock_inventory', status='expiring') }}"><div class="stock-kpi-label">Near expiry (30 days) <span class="stock-kpi-icon stock-warn" aria-label="Alert">◷</span></div><div class="stock-kpi-value stock-warn">{{ total_expiring }}</div></a>
-    <a class="stock-kpi" href="{{ url_for('stock_inventory', status='expired') }}"><div class="stock-kpi-label">Expired items <span class="stock-kpi-icon stock-danger" aria-label="Alert">⚠</span></div><div class="stock-kpi-value stock-danger">{{ total_expired }}</div></a>
-    <a class="stock-kpi stock-kpi-out" href="{{ url_for('stock_inventory', status='out') }}"><div class="stock-kpi-label">Out of stock <span class="stock-kpi-icon stock-danger" aria-label="Alert">⚠</span></div><div class="stock-kpi-value stock-danger">{{ total_out }}</div></a>
+    <div class="stock-header-actions">
+        <a href="{{ url_for('stock_receive') }}">&#8595; &nbsp; Receive stock</a>
+        <a href="{{ url_for('stock_issue') }}">&#8593; &nbsp; Issue stock</a>
+    </div>
+</header>
+<section class="store-metrics" aria-label="Central store products">
+    {% for label, status, count, detail in [
+        ('In stock', 'available', available, 'Available to issue'),
+        ('Out of stock', 'out', total_out, 'No usable stock'),
+        ('Expiring soon', 'expiring', total_expiring, 'Within 30 days'),
+        ('Expired', 'expired', total_expired, 'Awaiting review')] %}
+    <a class="store-metric {{ status }}" href="{{ url_for('stock_inventory', lab_id='store', status=status) }}">
+        <span>{{ label }} <b aria-hidden="true">&#8599;</b></span>
+        <strong>{{ count }}</strong><small>{{ detail }}</small>
+    </a>
+    {% endfor %}
 </section>
+<div class="store-grid">
+    <section class="stock-panel">
+        <div class="store-heading">
+            <h2>Stock movements</h2>
+            <form method="get" class="stock-lab-filter">
+            <select name="lab_id" aria-label="Movement location" onchange="this.form.submit()">
+                <option value="">Central store</option>
+                {% for lab in labs %}<option value="{{ lab.id }}" {% if selected_lab_id == lab.id %}selected{% endif %}>{{ lab.name }}</option>{% endfor %}
+            </select>
+            <label class="sr-only" for="trend-unit">Movement quantity unit</label>
+            <select id="trend-unit" name="unit" onchange="this.form.submit()">
+                <option value="count" {% if selected_unit == 'count' %}selected{% endif %}>Movement count</option>
+                {% for unit in units %}<option value="{{ unit }}" {% if selected_unit == unit %}selected{% endif %}>{{ unit }}</option>{% endfor %}
+            </select>
 
+            </form>
+        </div>
+        <div class="store-key"><span>Received</span><span>{{ 'Used' if selected_lab_id else 'Issued' }}</span></div>
+        {% if trend|sum(attribute='received') or trend|sum(attribute='issued') %}
+        <div class="store-bars">
+            {% for row in trend %}
+            <div>
+                {% for field in ['received','issued'] %}
+                <div class="store-bar" style="height: {{ row[field] * 100 / chart_max }}%">
+                    <span>{{ row[field]|quantity }}</span>
+                </div>
+                {% endfor %}
+                <small>{{ row.month }}</small>
+            </div>
+            {% endfor %}
+        </div>
+        {% else %}
+        <p class="store-empty">No movements in the last six months for this selection.</p>
+        {% endif %}
+    </section>
+    <section class="stock-panel">
+        <div class="store-heading"><h2>Distribution to labs</h2></div>
+        <p class="store-note">Share of issue entries to active labs over six months</p>
+        {% for row in distribution %}
+        <a class="store-share" href="{{ url_for('stock_inventory', lab_id=row.lab.id) }}">
+            <span>{{ row.lab.name }} <b>{{ row.count }} entries</b></span>
+            <progress max="{{ issue_count or 1 }}" value="{{ row.count }}" aria-label="{{ row.lab.name }} share"></progress>
+        </a>
+        {% else %}<p class="store-note">No active laboratories.</p>{% endfor %}
+        <a class="store-reorder" href="{{ url_for('stock_lacking') }}">Review lab requisitions ({{ stock_sidebar_lacking_count }}) &rarr;</a>
+    </section>
+</div>
+<section class="stock-panel">
+    <div class="store-heading"><h2>Recent store transactions</h2><a href="{{ url_for('stock_history') }}">All transactions &rarr;</a></div>
+    {% set entries = recent %}
+    {% include "components/stock_ledger.html" %}
+</section>
 <section class="stock-panel" aria-labelledby="stock-by-lab-title">
-    <div class="stock-panel-heading" id="stock-by-lab-title">Stock by lab</div>
+    <div class="stock-panel-heading" id="stock-by-lab-title">Laboratory balances</div>
     <div class="stock-table-wrap"><table class="stock-table">
         <thead><tr><th>Lab</th><th>Active lines</th><th>Low / critical</th><th>Out</th><th>Near expiry</th><th>Expired</th><th>Report</th></tr></thead>
         <tbody>{% for row in lab_rows %}<tr>
@@ -36,43 +93,9 @@
     </table></div>
 </section>
 
-<section class="stock-panel stock-trend-panel" aria-labelledby="stock-trend-title">
-    <div class="stock-panel-heading stock-trend-heading">
-        <span id="stock-trend-title">Stock movement trend</span>
-        <form method="get" class="stock-lab-filter">
-            <label class="sr-only" for="trend-lab">Movement trend laboratory</label>
-            <select id="trend-lab" name="lab_id" onchange="this.form.submit()">
-                <option value="">All Labs</option>
-                {% for lab in labs %}<option value="{{ lab.id }}" {% if selected_lab_id == lab.id %}selected{% endif %}>{{ lab.name }}</option>{% endfor %}
-            </select>
-            <label class="sr-only" for="trend-unit">Movement quantity unit</label>
-            <select id="trend-unit" name="unit" onchange="this.form.submit()">
-                <option value="count" {% if selected_unit == 'count' %}selected{% endif %}>Movement count</option>
-                {% for unit in units %}<option value="{{ unit }}" {% if selected_unit == unit %}selected{% endif %}>{{ unit }}</option>{% endfor %}
-            </select>
-        </form>
-    </div>
-    <div class="stock-chart-legend"><span><i class="stock-legend-received"></i>{% if selected_lab_id %}Received by lab{% else %}Received by store{% endif %}{% if selected_unit != 'count' %} ({{ selected_unit }}){% else %} (events){% endif %}</span><span><i class="stock-legend-issued"></i>{% if selected_lab_id %}Used by lab{% else %}Issued to labs{% endif %}{% if selected_unit != 'count' %} ({{ selected_unit }}){% else %} (events){% endif %}</span></div>
-    <div class="stock-chart-wrap">
-        <svg class="stock-chart" viewBox="0 0 930 220" role="img" aria-label="Number of stock added and removed movements by month for the last six months">
-            {% for step in range(5) %}{% set y = 164 - (step * 30) %}
-            <line x1="55" y1="{{ y }}" x2="900" y2="{{ y }}" class="stock-chart-grid" />
-            <text x="45" y="{{ y + 4 }}" text-anchor="end" class="stock-chart-label">{{ ((chart_max / 4) * step)|round|int }}</text>
-            {% endfor %}
-            <polyline points="55,164 {{ received_points }} 900,164" class="stock-chart-area stock-chart-area-received" />
-            <polyline points="55,164 {{ issued_points }} 900,164" class="stock-chart-area stock-chart-area-issued" />
-            <polyline points="{{ received_points }}" class="stock-chart-line stock-chart-line-received" />
-            <polyline points="{{ issued_points }}" class="stock-chart-line stock-chart-line-issued" />
-            {% for row in trend %}{% set x = 55 + loop.index0 * 155 %}
-            <circle cx="{{ x }}" cy="{{ 164 - (row.received / chart_max) * 120 }}" r="4" class="stock-chart-dot stock-chart-dot-received" />
-            <circle cx="{{ x }}" cy="{{ 164 - (row.issued / chart_max) * 120 }}" r="4" class="stock-chart-dot stock-chart-dot-issued" />
-            <text x="{{ x }}" y="198" text-anchor="middle" class="stock-chart-label">{{ row.month }}</text>
-            {% endfor %}
-        </svg>
-    </div>
-    <div class="stock-chart-footer"><a href="{{ url_for('stock_movement_report', lab_id=selected_lab_id) if selected_lab_id else url_for('stock_movement_report') }}">Download movement report (12 months) →</a></div>
-</section>
-<section class="stock-report-links"><h2>Stock reports</h2>
+<section id="reports" class="stock-report-links"><h2>Stock reports</h2>
+    <a href="{{ url_for('stock_report') }}">Stock position &middot; CSV</a>
+    <a href="{{ url_for('stock_movement_report') }}">12-month movements &middot; CSV</a>
     <a href="{{ url_for('stock_named_report', report_kind='distribution') }}">Lab distribution / issue history · CSV</a>
     <a href="{{ url_for('stock_named_report', report_kind='lacking') }}">Lacking items / requisition · CSV</a>
     <a href="{{ url_for('stock_named_report', report_kind='expiry-waste') }}">Expiry / wastage · CSV</a>

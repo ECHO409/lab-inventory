@@ -1,0 +1,29 @@
+{% macro link(label, href, path, active=false, count=0) %}
+<a href="{{ href }}" class="nav-item{% if active %} active{% endif %}" {% if active %}aria-current="page"{% endif %}>
+    <svg class="stock-nav-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="{{ path }}"/></svg>
+    <span>{{ label }}</span>{% if count %}<span class="stock-nav-badge">{{ count }}</span>{% endif %}
+</a>
+{% endmacro %}
+{% set page = request.endpoint %}
+{% set operation = request.args.get('action') if page == 'stock_inventory' else '' %}
+{% set inventory = page == 'stock_inventory' and operation not in ('returns','count') %}
+{% set status = request.args.get('status') %}
+<nav aria-label="Stock management">
+    <div class="nav-section">Overview</div>
+    {{ link('Dashboard', url_for('stock_dashboard'), 'M3 3h7v7H3zM14 3h7v7h-7zM3 14h7v7H3zM14 14h7v7h-7z', page == 'stock_dashboard') }}
+    {{ link('Inventory', url_for('stock_inventory', lab_id='store'), 'M3 7l9-5 9 5v10l-9 5-9-5zM3 7l9 5 9-5M12 12v10M8 5l9 5', page == 'stock_catalog_new' or (inventory and status not in ('expired','expiring'))) }}
+    <div class="nav-section">Operations</div>
+    {{ link('Receive stock', url_for('stock_receive'), 'M3 14v6h18v-6M12 3v12m-5-5 5 5 5-5', page == 'stock_receive') }}
+    {{ link('Issue stock', url_for('stock_issue'), 'M3 14v6h18v-6M12 15V3M7 8l5-5 5 5', page == 'stock_issue') }}
+    {{ link('Returns', url_for('stock_inventory', action='returns'), 'M9 4L3 10l6 6M3 10h11a6 6 0 0 1 6 6v4', operation == 'returns') }}
+    {{ link('Stocktaking', url_for('stock_inventory', action='count'), 'M4 4h16v16H4zM8 12l3 3 6-6', operation == 'count') }}
+    {{ link('Requisitions', url_for('stock_lacking'), 'M8 4H4v17h16V4h-4M8 2h8v5H8zM8 12h8M8 16h5', page == 'stock_lacking', stock_sidebar_lacking_count) }}
+    {{ link('Expiry watch', url_for('stock_inventory', status='expiring'), 'M4 5h16v16H4zM8 3v5m8-5v5M4 10h16M12 13v2m0 3h.01', inventory and status in ('expired','expiring')) }}
+    <div class="nav-section">Records</div>
+    {{ link('Transactions', url_for('stock_history'), 'M3 7h17l-4-4m5 14H4l4 4', page == 'stock_history') }}
+    {{ link('Suppliers', url_for('stock_suppliers'), 'M2 17V5h12v12H8M14 9h4l4 5v3h-2M4 17a2 2 0 1 0 4 0a2 2 0 1 0-4 0M16 17a2 2 0 1 0 4 0a2 2 0 1 0-4 0', page == 'stock_suppliers') }}
+    {{ link('Reports', url_for('stock_dashboard', _anchor='reports'), 'M4 3v18h17M9 16v-4m5 4V6m5 10V9') }}
+    {% if current_user.role == 'admin' %}
+    <div class="store-back">{{ link('Back to main menu', url_for('lab_selection'), 'M20 12H4m7-7-7 7 7 7') }}</div>
+    {% endif %}
+</nav>
