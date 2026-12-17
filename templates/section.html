@@ -74,6 +74,7 @@
                 <th style="width:220px;">Location</th>
                 <th style="width:120px;">Stock</th>
                 <th style="width:120px;">Expiry</th>
+                <th style="width: 140px;">Condition</th>
             </tr>
         </thead>
         <tbody>
@@ -132,6 +133,12 @@
                         {{ e }}
                     </span>
                 </td>
+                <td>
+  {% set c = it.condition_status %}
+  <span class="pill {% if c in ['Awaiting Repair', 'Faulty', 'Out of Service'] %}pill-crit{% elif c in ['Active', 'Good', 'New', 'Operational'] %}pill-ok{% else %}pill-neutral{% endif %}">
+    {{ c or '-' }}
+  </span>
+</td>
             </tr>
             {% endfor %}
         </tbody>

@@ -454,7 +454,7 @@ def register_routes(app):
         return [lab for lab in current_user.labs if lab.is_active]
 
     def get_current_lab():
-        labs = [lab for lab in accessible_labs() if lab.code not in {"diagnostic", "radiology"}]
+        labs = accessible_labs()
         if not labs:
             abort(403)
         selected_id = session.get("lab_id")
@@ -480,7 +480,7 @@ def register_routes(app):
         lab = Lab.query.filter_by(id=lab_id, is_active=True).first_or_404()
         if current_user.role not in {"admin", "technician"} and lab not in current_user.labs:
             abort(403)
-        if lab.code in {"diagnostic", "radiology"}:
+        if lab.code in {"radiology"}:
             flash(f"{lab.name} is under development and is not available yet.", "warning")
             return redirect(request.referrer or url_for("index"))
         session["lab_id"] = lab.id
@@ -687,7 +687,8 @@ def register_routes(app):
         q = request.args.get("q", "").strip()
 
         query = (Item.query.options(selectinload(Item.area), selectinload(Item.transactions))
-                 .filter_by(category=category, is_archived=False))
+                 .filter_by(category=category, is_archived=False,
+                 lab_id=get_current_lab().id))
 
         if area_id:
             query = query.filter_by(area_id=area_id)
@@ -1231,7 +1232,7 @@ def register_routes(app):
                 "active_items": active_items,
                 "item_total": item_total,
                 "area_total": area_total,
-                "under_development": lab.code in {"diagnostic", "radiology"},
+                "under_development": lab.code in {"radiology"},
                 **LAB_SELECTION_INFO.get(lab.code, {
                     "subtitle": "Laboratory Inventory",
                     "purpose": "Manage stock, equipment, safety documents, and inventory records.",
