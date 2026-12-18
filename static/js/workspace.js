@@ -71,27 +71,8 @@
     });
     tools.append(star);
   }
-  let hidden = get('widgets',[]);
-  workspace.querySelectorAll('[data-widget],.dashboard-kpis-primary .kpi,.dashboard-kpis-secondary .kpi,.store-metric').forEach(card=>{
-    const name = card.dataset.widget || card.querySelector('.kpi-label, span')?.textContent.trim();
-    if (!name) return;
-    card.hidden = hidden.includes(name);
-    const hide = button('×',e=>{
-      e.preventDefault();
-      hidden.push(name);
-      save('widgets',hidden);
-      card.hidden = true;
-    });
-    hide.title = 'Hide '+name+' · restore in My workspace';
-    hide.setAttribute('aria-label',hide.title);
-    hide.classList.add('widget-hide');
-    card.classList.add('widget');
-    card.append(hide);
-  });
-  document.querySelector('#show-widgets')?.addEventListener('click', e=>{
-    save('widgets',[]);
-    e.target.textContent='All widgets restored';
-  });
+  // Keep all dashboard widgets visible; older versions allowed hiding them.
+  save('widgets',[]);
   if (workspace.querySelector('table')) {
     const expand = button('Expand view',()=>{
       expand.textContent = app.classList.toggle('expanded') ? 'Exit expanded view' : 'Expand view';
