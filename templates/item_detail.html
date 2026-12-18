@@ -29,7 +29,7 @@
         <p class="item-detail-id">{{ item.inventory_id }}</p>
     </div>
 
-    <!-- Edit & Archive Buttons -->
+    <!-- Edit and availability actions -->
     <div class="item-detail-actions">
         {% if current_user.role in ('admin', 'technician') %}
         <a href="{{ url_for('item_edit', item_id=item.id) }}" class="btn btn-primary">Edit Item
@@ -53,7 +53,7 @@
         {% else %}
         <form method="post" action="{{ url_for('item_archive', item_id=item.id) }}"><input type="hidden" name="submission_token" value="{{ submission_token() }}">
             <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
-            <button type="submit" class="btn btn-secondary">Archive</button>
+            <button type="submit" class="btn btn-secondary">Mark out of stock</button>
         </form>
         {% endif %}
         {% endif %}

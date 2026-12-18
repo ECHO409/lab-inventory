@@ -29,7 +29,12 @@
 .store-metric { background: white; padding: 16px 20px; border-radius: 14px; border: 1px solid #dde5e8; color: var(--store-ink); }
 .store-metric:hover { border-color: var(--store-teal); text-decoration: none; }
 .store-metric span { font-size: 14px; font-weight: 650; }
+.store-metric .store-metric-label { justify-content: flex-start; gap: 8px; }
+.store-metric-label svg { width: 19px; height: 19px; flex: 0 0 19px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; color: var(--store-teal); }
+.store-metric.out .store-metric-label svg, .store-metric.expired .store-metric-label svg { color: #ae3e39; }
+.store-metric.expiring .store-metric-label svg { color: #995900; }
 .store-metric b { color: #70848d; }
+.store-metric-label b { margin-left: auto; }
 .store-metric strong { display: block; font-size: 32px; margin: 6px 0 2px; color: var(--store-teal); }
 .store-metric.expiring strong { color: #995900; }
 .store-metric.expired strong, .store-metric.out strong { color: #ae3e39; }

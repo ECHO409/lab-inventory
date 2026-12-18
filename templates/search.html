@@ -19,7 +19,7 @@
         <b>{{ item.current_qty|quantity }} {{ item.unit }} &rarr;</b>
     </a>
 {% else %}
-    <p>No active items found. Try a shorter name or check <a class="link" href="{{ url_for('archived') }}">archived items</a>.</p>
+    <p>No active items found. Try a shorter name or check <a class="link" href="{{ url_for('archived') }}">out of stock items</a>.</p>
 {% endfor %}
 </section>
 <nav class="result-pages" aria-label="Search pages">

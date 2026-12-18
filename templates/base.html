@@ -47,7 +47,7 @@
             {% endfor %}
             <a href="{{ url_for('sds_library') }}" class="nav-item {% if request.endpoint in ('sds_library', 'sds_view') %}active{% endif %}">{{ symbol('Safety Data Sheets') }}Safety Data Sheets</a>
             <div class="nav-section" style="margin-top:10px;">Records</div>
-            <a href="{{ url_for('archived') }}" class="nav-item {% if request.endpoint == 'archived' %}active{% endif %}">{{ symbol('Archived') }}Archived</a>
+            <a href="{{ url_for('archived') }}" class="nav-item {% if request.endpoint == 'archived' %}active{% endif %}">{{ symbol('Out of stock') }}Out of stock</a>
             <a href="{{ url_for('transactions') }}" class="nav-item {% if request.endpoint == 'transactions' %}active{% endif %}">{{ symbol('Transactions') }}Transactions</a>
             <a href="{{ url_for('service_schedule') }}" class="nav-item {% if request.endpoint == 'service_schedule' %}active{% endif %}">{{ symbol('Service Schedule') }}Service Schedule</a>
             {% if current_user.role == 'admin' %}<a href="{{ url_for('import_page') }}" class="nav-item {% if request.endpoint == 'import_page' %}active{% endif %}">{{ symbol('Import') }}Import</a>{% endif %}

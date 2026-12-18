@@ -2377,13 +2377,13 @@ def register_routes(app):
     def item_archive(item_id):
         item = Item.query.filter_by(id=item_id, lab_id=get_current_lab().id).first_or_404()
         if item.current_qty > 0:
-            flash("Only out-of-stock items can be archived.", "warning")
+            flash("Only out-of-stock items can be moved to this list.", "warning")
             return redirect(url_for("item_detail", item_id=item.id))
         before = item_snapshot(item)
         item.is_archived = True
         log_audit("ARCHIVE", "Item", item.id, before=before, after=item_snapshot(item))
         db.session.commit()
-        flash(f"{item.inventory_id} moved to the archive.", "success")
+        flash(f"{item.inventory_id} marked out of stock.", "success")
         return redirect(url_for("archived"))
 
     @app.route("/item/<int:item_id>/delete", methods=["POST"])
@@ -2406,7 +2406,7 @@ def register_routes(app):
     def item_restore(item_id):
         item = Item.query.filter_by(id=item_id, lab_id=get_current_lab().id).first_or_404()
         if not item.is_archived:
-            flash("This item is not archived.", "warning")
+            flash("This item is already in inventory.", "warning")
             return redirect(url_for("item_detail", item_id=item.id))
         if item.current_qty <= 0:
             flash("Add stock before restoring this item to inventory.", "warning")

@@ -35,12 +35,12 @@
 {% if r.id in options %}
 {% set target = options[r.id].target %}
 {% if target %}
-<p>Receive into {{ target.inventory_id }} ? {{ target.name }}{% if target.is_archived %} (will reactivate){% endif %}</p>
+<p>Receive into {{ target.inventory_id }} ? {{ target.name }}{% if target.is_archived %} (will return to inventory){% endif %}</p>
 {% else %}
 <label>Lab inventory record
 <select class="item-control" name="inventory_id" required>
 <option value="" disabled selected>Choose the matching item or create a record</option>
-{% for target in options[r.id].choices %}<option value="{{ target.inventory_id }}">{{ target.inventory_id }} ? {{ target.name }}{% if target.is_archived %} (will reactivate){% endif %}</option>{% endfor %}
+{% for target in options[r.id].choices %}<option value="{{ target.inventory_id }}">{{ target.inventory_id }} ? {{ target.name }}{% if target.is_archived %} (will return to inventory){% endif %}</option>{% endfor %}
 <option value="__new__">Create new record for {{ r.item.sku }}</option>
 </select></label>
 <p>Linking an existing item preserves its balance and switches it to lot tracking.</p>

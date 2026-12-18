@@ -20,7 +20,12 @@
         ('Expiring soon', 'expiring', total_expiring, 'Within 30 days'),
         ('Expired', 'expired', total_expired, 'Awaiting review')] %}
     <a class="store-metric {{ status }}" href="{{ url_for('stock_inventory', lab_id='store', status=status) }}">
-        <span>{{ label }} <b aria-hidden="true">&#8599;</b></span>
+        <span class="store-metric-label">
+            {% if status == 'available' %}<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16v13H4zM3 4h18v3H3zM9 11h6"/><path d="m9 15 2 2 4-4"/></svg>
+            {% elif status == 'out' %}<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16v13H4zM3 4h18v3H3zM8 13h8"/><path d="m9 16 6-6"/></svg>
+            {% elif status == 'expiring' %}<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg>
+            {% else %}<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3 2.8 20h18.4L12 3Z"/><path d="M12 9v5m0 3h.01"/></svg>{% endif %}
+            {{ label }} <b aria-hidden="true">&#8599;</b></span>
         <strong>{{ count }}</strong><small>{{ detail }}</small>
     </a>
     {% endfor %}
@@ -102,7 +107,7 @@
 <section class="stock-panel" aria-labelledby="stock-by-lab-title">
     <div class="stock-panel-heading" id="stock-by-lab-title">Laboratory balances</div>
     <div class="stock-table-wrap"><table class="stock-table">
-        <thead><tr><th>Lab</th><th>Active lines</th><th>Out</th><th>Low</th><th>Expired</th><th>Near expiry</th><th>Service due</th><th>Archived</th><th>Stock report</th></tr></thead>
+        <thead><tr><th>Lab</th><th>Active lines</th><th>Out</th><th>Low</th><th>Expired</th><th>Near expiry</th><th>Service due</th><th>Out of stock</th><th>Stock report</th></tr></thead>
         <tbody>{% for row in lab_rows %}<tr>
             <td><a class="stock-lab-link" href="{{ url_for('stock_alerts', lab_id=row.lab.id) }}">{{ row.lab.name }}</a></td>
             <td>{{ row.total }}</td>
