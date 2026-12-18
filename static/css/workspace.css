@@ -53,7 +53,7 @@
   #workspace :is(table.data,.stock-table) th { background:#eaf1f5; color:#385565; letter-spacing:.035em; font-size:12px }
   #workspace :is(table.data,.stock-table) tbody tr:hover { background:#eefaf7 }
   #workspace :is(table.data,.stock-table) td { border-color:#e3ebef; font-variant-numeric:tabular-nums }
-  .login-wrap,.lab-selection-body { background:radial-gradient(ellipse at 0 0,#d6eeeb,transparent 54%),#edf3f7 }
+  .lab-selection-body { background:radial-gradient(ellipse at 0 0,#d6eeeb,transparent 54%),#edf3f7 }
   .login-card,.lab-selection-header { border:1px solid #d8e5e8; box-shadow:0 14px 44px #112f4210; border-radius:18px }
   .lab-card:not(.lab-card-radiology):hover { box-shadow:0 10px 26px #123c4e14; border-color:#7fb7b6 }
   .purchase-overview { display:grid; grid-template-columns:repeat(4,minmax(0,1fr)); gap:14px; margin:18px 0 }
